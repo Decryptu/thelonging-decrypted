@@ -35,7 +35,7 @@ namespace TheLongingDecrypted.Peddler
     /// <summary>What the Peddler sells and on which terms.</summary>
     internal static class PeddlerTrade
     {
-        private const string MattockKey = "PH534TLO0";
+        internal const string MattockKey = "PH534TLO0";
         private static readonly int[] FarPrices = { 2, 3, 4, 5, 6, 8, 10, 12 };
 
         public static List<Offer> FarShelf()

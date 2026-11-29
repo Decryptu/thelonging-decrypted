@@ -27,9 +27,9 @@ export function getSetupSteps(role: PlayerRole, method: InstallMethod): SetupSte
       },
       {
         id: "manager_plugin",
-        title: "Import TheLongingDecrypted-v1.1.0-BepInEx5-x86.zip",
+        title: "Import TheLongingDecrypted-v1.1.1-BepInEx5-x86.zip",
         detail:
-          "Download the v1.1.0 plugin zip from GitHub Releases and import it into your profile so TheLongingDecrypted.dll, Archipelago.MultiClient.Net.dll, and Newtonsoft.Json.dll load automatically.",
+          "Download the v1.1.1 plugin zip from GitHub Releases and import it into your profile so TheLongingDecrypted.dll, Archipelago.MultiClient.Net.dll, and Newtonsoft.Json.dll load automatically.",
       },
     );
   } else {
@@ -42,9 +42,9 @@ export function getSetupSteps(role: PlayerRole, method: InstallMethod): SetupSte
       },
       {
         id: "manual_plugin",
-        title: "Extract TheLongingDecrypted-v1.1.0-BepInEx5-x86.zip into the game folder",
+        title: "Extract TheLongingDecrypted-v1.1.1-BepInEx5-x86.zip into the game folder",
         detail:
-          "Download the v1.1.0 plugin archive from GitHub Releases and place TheLongingDecrypted.dll, Archipelago.MultiClient.Net.dll, and Newtonsoft.Json.dll inside BepInEx/plugins/TheLongingDecrypted/.",
+          "Download the v1.1.1 plugin archive from GitHub Releases and place TheLongingDecrypted.dll, Archipelago.MultiClient.Net.dll, and Newtonsoft.Json.dll inside BepInEx/plugins/TheLongingDecrypted/.",
       },
     );
   }
@@ -55,7 +55,7 @@ export function getSetupSteps(role: PlayerRole, method: InstallMethod): SetupSte
         id: "host_ap",
         title: "Install Archipelago 0.6.8+ and add the_longing.apworld",
         detail:
-          "Drop the matching v1.1.0 the_longing.apworld into Archipelago's custom_worlds folder and restart the Archipelago Launcher.",
+          "Drop the matching v1.1.1 the_longing.apworld into Archipelago's custom_worlds folder and restart the Archipelago Launcher.",
       },
       {
         id: "host_yaml",

@@ -1,10 +1,11 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
+using CodeStage.AntiCheat.ObscuredTypes;
 using HarmonyLib;
+using TheLongingDecrypted.Relics;
 using TheLongingDecrypted.UI;
-using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -18,7 +19,9 @@ namespace TheLongingDecrypted.Peddler
     internal static class PeddlerStall
     {
         private const string GalleryScene = "gallery";
-        private const int MaxFloorCoal = 5;
+        private const int CoalSeamPriority = 60;
+        private const int CoalMiningSeconds = 25;
+        private const string CoalSeamUid = "AP_PeddlerCoalSeam";
 
         // Shares its place in the order with the Face; nothing else in the gallery comes close.
         private const int TalkPriority = 666;
@@ -26,30 +29,18 @@ namespace TheLongingDecrypted.Peddler
         private static readonly Vector3 StallPosition = new Vector3(0.50f, -0.55f, 0f);
         private static readonly Vector3 SeamPosition = new Vector3(-2.25f, -1.72f, 0f);
 
-        private static readonly FieldInfo DropPrefabField = AccessTools.Field(typeof(TropfenSpawn), "INFGMCIGJCF");
-        private static readonly FieldInfo LandedCoalField = AccessTools.Field(typeof(DestroyTropfenScript), "ACPKKHCFJGE");
-        private static readonly FieldInfo LandingField = AccessTools.Field(typeof(DestroyTropfenScript), "JONNKJEFNMH");
-        private static readonly FieldInfo SplashField = AccessTools.Field(typeof(DestroyTropfenScript), "MLHPFOOJLAH");
-        private static readonly FieldInfo InCameraField = AccessTools.Field(typeof(DestroyTropfenScript), "KBBBPNCKBEL");
-        private static readonly FieldInfo MinRollField = AccessTools.Field(typeof(DestroyTropfenScript), "HOFGOHBBDMN");
-        private static readonly FieldInfo MaxRollField = AccessTools.Field(typeof(DestroyTropfenScript), "CIEMOBGDACA");
-        private static readonly FieldInfo ThresholdField = AccessTools.Field(typeof(DestroyTropfenScript), "KIADJDOIPIM");
         private static readonly FieldInfo PlankField = AccessTools.Field(typeof(GameManagerScript), "BFABPJGACKB");
 
         // Which prompt the plank currently shows. Cleared so the next prompt redraws its own picture.
         private static readonly FieldInfo DrawnIconField = AccessTools.Field(typeof(GameManagerScript), "OCPLNBACHIE");
 
-        private static readonly List<DestroyTropfenScript> Catchers = new List<DestroyTropfenScript>();
-        private static GameObject _dropPrefab;
         private static Transform _keeper;
-        private static float _nextDrop;
 
         public static bool InGallery => SceneManager.GetActiveScene().name == GalleryScene;
 
         public static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             _keeper = null;
-            Catchers.Clear();
             if (scene.name != GalleryScene)
             {
                 return;
@@ -57,7 +48,7 @@ namespace TheLongingDecrypted.Peddler
             try
             {
                 BuildStall();
-                PrepareSeam();
+                BuildSeam();
                 if (Plugin.Session.ActiveConfig.AutoHints)
                 {
                     Plugin.Session.ScoutShopLocationsAsync();
@@ -83,8 +74,6 @@ namespace TheLongingDecrypted.Peddler
             glow.color = new Color(1f, 0.72f, 0.36f, 0.22f);
             glow.sortingOrder = 3;
 
-            Sketch("CoalSeam", null, SeamPosition, "shop/coal_vein_infinite.png", 3);
-
             var spot = new GameObject("PeddlerInteraction");
             spot.transform.position = new Vector3(StallPosition.x, -1.6f, 0f);
             var talk = spot.AddComponent<PeddlerInteractable>();
@@ -105,88 +94,61 @@ namespace TheLongingDecrypted.Peddler
             return go;
         }
 
-        // ---- falling coal -------------------------------------------------------------------------------------------
-
-        private static void PrepareSeam()
+        private static void BuildSeam()
         {
-            var spawner = UnityEngine.Object.FindObjectOfType<TropfenSpawn>();
-            _dropPrefab = spawner != null ? DropPrefabField?.GetValue(spawner) as GameObject : null;
+            var seam = Sketch("CoalSeam", null, SeamPosition, "shop/coal_vein_infinite.png", 3);
+            var stand = new GameObject("CoalSeamMiningPosition").transform;
+            stand.SetParent(seam.transform, false);
+            stand.localPosition = new Vector3(0.55f, -0.55f, 0f);
 
-            var all = UnityEngine.Object.FindObjectsOfType<DestroyTropfenScript>();
-            GameObject coal = null, landing = null, splash = null;
-            foreach (var catcher in all)
-            {
-                coal = coal != null ? coal : LandedCoalField?.GetValue(catcher) as GameObject;
-                landing = landing != null ? landing : LandingField?.GetValue(catcher) as GameObject;
-                splash = splash != null ? splash : SplashField?.GetValue(catcher) as GameObject;
-            }
-            foreach (var catcher in all)
-            {
-                float x = catcher.transform.position.x;
-                // Around the seam, but not in front of the counter.
-                if (x < SeamPosition.x - 2.2f || x > SeamPosition.x + 1.4f)
-                {
-                    continue;
-                }
-                FillIfEmpty(LandedCoalField, catcher, coal);
-                FillIfEmpty(LandingField, catcher, landing);
-                FillIfEmpty(SplashField, catcher, splash);
-                Catchers.Add(catcher);
-            }
-            _nextDrop = Time.time + 6f;
+            // Match the Coal Mine's repeatable interaction and use a separate save key.
+            var progress = seam.AddComponent<ProgressClass>();
+            progress.ENMHNKMPDCI = CoalSeamUid;
+            progress.PDHKCPKPOKJ = CoalMiningSeconds;
+            progress.EKCPPNHNKLJ = true;
+
+            var mining = seam.AddComponent<InteractableOutcome_HackIntoMine>();
+            mining.JBIBKCNLLNN = stand;
+            mining.JGFNIBEILGG = 0.4f;
+            mining.EINHJIBDEDK = "walking";
+            mining.AJCHDACLIPJ = -1f;
+            mining.DBDLOHJODOL = 4f;
+            mining.GLKAJJLMMEF = 2;
+            mining.LJHHLHPGHHF = InteractableOutcome.MBCAAOKGHGG.viaPlayerAnimation;
+            mining.BDFBCEGNMCA = new UnityEvent();
+            mining.BDFBCEGNMCA.AddListener(mining.Event_FinalHack);
+            mining.FOCPIGKFFGB = new UnityEvent();
+            mining.FOCPIGKFFGB.AddListener(CollectMinedCoal);
+            mining.FEPJAHLPDDC = new UnityEvent();
+            mining.FEPJAHLPDDC.AddListener(CollectMinedCoal);
+            mining.ABOBCKKJIJJ = new UnityEvent();
+            mining.ABOBCKKJIJJ.AddListener(CollectMinedCoal);
+
+            var needsMattock = seam.AddComponent<InteractableOutcome_Dialoge>();
+            needsMattock.IGAMLFOJFII = "hack_17";
+            needsMattock.AHHHHEODLKP = new Button.ButtonClickedEvent();
+
+            var interaction = seam.AddComponent<PeddlerCoalInteractable>();
+            interaction.EADPODFFHMB = 1f;
+            interaction.KKFIJEOECEM = CoalSeamPriority;
+            interaction.MGNCEFEMFJG = CoalSeamPriority;
+            interaction.state = new Interactable.InteractableStateClass { outcomes = new InteractableOutcome[0] };
+            interaction.OAMOIILLJCI = needsMattock;
+            mining.BDFBCEGNMCA.AddListener(interaction.FinishRepeatCycle);
         }
 
-        private static void FillIfEmpty(FieldInfo field, object target, GameObject value)
+        private static void CollectMinedCoal()
         {
-            if (field != null && value != null && field.GetValue(target) as GameObject == null)
+            bool honed = RelicBag.ChiselHoned;
+            RelicBag.Coal += honed ? 2 : 1;
+            if (honed || RelicBag.Owned(RelicBag.Chisel))
             {
-                field.SetValue(target, value);
+                FrameHud.Say("Coal", honed ? Lines.BonusCoal : Lines.MinedCoal, "icons/ink_coal.png");
             }
-        }
-
-        private static void DropCoal()
-        {
-            if (Time.time < _nextDrop || _dropPrefab == null || Catchers.Count == 0)
+            else
             {
-                return;
+                ShadeSpeech.Think(Lines.MinedCoal);
             }
-            _nextDrop = Time.time + UnityEngine.Random.Range(20f, 32f);
-
-            int onFloor = 0;
-            var free = new List<DestroyTropfenScript>();
-            foreach (var coal in UnityEngine.Object.FindObjectsOfType<Interactable_GrabTropfen>())
-            {
-                if (coal.IsInteractableAtAll())
-                {
-                    onFloor++;
-                }
-            }
-            if (onFloor >= MaxFloorCoal)
-            {
-                return;
-            }
-            foreach (var catcher in Catchers)
-            {
-                var lying = catcher != null ? catcher.GetComponentInChildren<Interactable_GrabTropfen>(false) : null;
-                if (catcher != null && (lying == null || !lying.IsInteractableAtAll()))
-                {
-                    free.Add(catcher);
-                }
-            }
-            if (free.Count == 0)
-            {
-                return;
-            }
-
-            var chosen = free[UnityEngine.Random.Range(0, free.Count)];
-            InCameraField?.SetValue(chosen, true);
-            MinRollField?.SetValue(chosen, 8);
-            MaxRollField?.SetValue(chosen, 10);
-            ThresholdField?.SetValue(chosen, 5);
-            var from = chosen.transform.parent != null
-                ? chosen.transform.parent.position
-                : new Vector3(chosen.transform.position.x, 1.85f, 0f);
-            UnityEngine.Object.Instantiate(_dropPrefab, from, Quaternion.identity);
         }
 
         public static void Tick()
@@ -199,7 +161,6 @@ namespace TheLongingDecrypted.Peddler
             float breath = Mathf.Sin(Time.time * 1.3f);
             _keeper.localPosition = new Vector3(0f, -0.05f + breath * 0.012f, 0f);
             _keeper.localScale = new Vector3(1f - breath * 0.004f, 1f + breath * 0.008f, 1f);
-            DropCoal();
         }
 
         // ---- prompt -----------------------------------------------------------------------------------------------------
@@ -232,6 +193,113 @@ namespace TheLongingDecrypted.Peddler
                     label.text = Lines.TalkToPeddler;
                 }
             }
+        }
+    }
+
+    [HarmonyPatch]
+    internal sealed class PeddlerCoalInteractable : Interactable_HackWall
+    {
+        private static PeddlerCoalInteractable _betweenCycles;
+        private float _completedAt;
+        private bool _playedFinalSwing;
+        private bool _finishedDialogue;
+
+        // Vanilla plays the final swing and shows its completion dialogue on separate paths.
+        [HarmonyPatch(typeof(InteractableOutcome_HackIntoMine), "LHCIBJLBCAN")]
+        [HarmonyPrefix]
+        private static void BeginRepeatCycle(InteractableOutcome_HackIntoMine __instance, bool __0)
+        {
+            if (!__0 || !RelicBag.Owned(RelicBag.Chisel))
+            {
+                return;
+            }
+            var seam = __instance.GetComponent<PeddlerCoalInteractable>();
+            if (seam == null)
+            {
+                return;
+            }
+            seam._completedAt = Time.time;
+            seam._playedFinalSwing = false;
+            seam._finishedDialogue = false;
+            _betweenCycles = seam;
+        }
+
+        public void FinishRepeatCycle()
+        {
+            _playedFinalSwing = true;
+        }
+
+        [HarmonyPatch(typeof(DialogSystem), nameof(DialogSystem.ShowDialogeWithoutOptions))]
+        [HarmonyPostfix]
+        private static void DismissMiningCompletion(DialogSystem __instance, string IGAMLFOJFII)
+        {
+            if (_betweenCycles == null || IGAMLFOJFII != "hack_00_A" || !RelicBag.Owned(RelicBag.Chisel))
+            {
+                return;
+            }
+            __instance.CloseViaRightclick();
+            _betweenCycles._finishedDialogue = true;
+        }
+
+        private void LateUpdate()
+        {
+            if (_betweenCycles != this)
+            {
+                return;
+            }
+            var game = IOBFMOECLLM;
+            if (game == null || !GameManagerScript.IsGameRunning() || FileBasedPrefs.BlockNewSaves
+                || !RelicBag.Owned(RelicBag.Chisel) || ObscuredPrefs.GetInt(PeddlerTrade.MattockKey, 0) <= 0
+                || game.AreOptionsActive() || PeddlerPanel.IsOpen || MultiworldPanel.IsOpen
+                || Time.time - _completedAt > 5f)
+            {
+                _betweenCycles = null;
+                return;
+            }
+
+            var input = game.GetInputManager();
+            var player = game.GetPlayerTr();
+            var movement = input.GetMovementScript();
+            if (input.WasAbortClicked() || Input.GetKeyDown(KeyCode.Escape)
+                || Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(0)
+                || player == null || !IsInteractable(player.position) || movement.IsInWalkState()
+                || movement.IsAutoMoving())
+            {
+                _betweenCycles = null;
+                return;
+            }
+            if (_playedFinalSwing && _finishedDialogue && !movement.IsHacking()
+                && !game.GetDialogeSystem().DMActive() && IsInteractableAtAll() && !IsTriggered())
+            {
+                _betweenCycles = null;
+                Interact();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_betweenCycles == this)
+            {
+                _betweenCycles = null;
+            }
+        }
+
+        private void Update()
+        {
+            if (IOBFMOECLLM == null && GameManagerScript.IsGameRunning())
+            {
+                var game = FindObjectOfType<GameManagerScript>();
+                if (game != null)
+                {
+                    AACJGNKIILF(game);
+                    game.RefreshInteractables();
+                }
+            }
+        }
+
+        public override bool IsInteractableAtAll()
+        {
+            return IOBFMOECLLM != null && base.IsInteractableAtAll();
         }
     }
 

@@ -4,7 +4,7 @@
 
 - *The Longing* on Steam (Windows, 32-bit Unity `2018.4.36f1` x86)
 - **BepInEx 5 (x86 / 32-bit)** — 64-bit BepInEx will not load into `The Longing.exe`
-- **The Longing Decrypted** plugin (`TheLongingDecrypted-v1.1.0-BepInEx5-x86.zip`, bundling `TheLongingDecrypted.dll`, `Archipelago.MultiClient.Net.dll`, and `Newtonsoft.Json.dll`)
+- **The Longing Decrypted** plugin (`TheLongingDecrypted-v1.1.1-BepInEx5-x86.zip`, bundling `TheLongingDecrypted.dll`, `Archipelago.MultiClient.Net.dll`, and `Newtonsoft.Json.dll`)
 - **Archipelago 0.6.8+** with the matching `the_longing.apworld`
 - *(Optional)* **PopTracker** with `the_longing_poptracker.zip`, or **Universal Tracker** (supported directly by `the_longing.apworld` without needing a local YAML)
 
@@ -14,7 +14,7 @@ Download the matched release files from the [GitHub Releases](https://github.com
 
 1. Back up `%USERPROFILE%\AppData\LocalLow\Studio Seufz\The Longing` before modding.
 2. Extract **BepInEx 5 x86** into your *The Longing* Steam directory (next to `The Longing.exe`) and launch once to generate `BepInEx/plugins/`.
-3. Extract `TheLongingDecrypted-v1.1.0-BepInEx5-x86.zip` into your *The Longing* Steam directory so `TheLongingDecrypted.dll`, `Archipelago.MultiClient.Net.dll`, and `Newtonsoft.Json.dll` sit inside `BepInEx/plugins/TheLongingDecrypted/`.
+3. Extract `TheLongingDecrypted-v1.1.1-BepInEx5-x86.zip` into your *The Longing* Steam directory so `TheLongingDecrypted.dll`, `Archipelago.MultiClient.Net.dll`, and `Newtonsoft.Json.dll` sit inside `BepInEx/plugins/TheLongingDecrypted/`.
 4. For hosting or generating seeds, copy `the_longing.apworld` into Archipelago's `custom_worlds` directory and restart the Archipelago Launcher.
 5. Generate your YAML scroll with the [Player Hub](https://decryptu.github.io/thelonging-decrypted/#yaml) and launch the game.
 6. At the title screen, choose **Far worlds** (or press `F8`), enter the server, port, player name, and optional password, and choose **Listen**.
@@ -36,4 +36,4 @@ Download the matched release files from the [GitHub Releases](https://github.com
 
 - **Marked places:** Pictures of places you mark in the waypoint panel are stored with the slot. Slots started before 1.1.0 show an empty picture until you mark the place again.
 
-Use the matching plugin, `the_longing.apworld`, and PopTracker pack version when generating a seed. Seeds generated with 1.0.0 keep working; the Peddler's shelf of checks needs a seed generated with 1.1.0. Leave save isolation enabled whenever playing more than one slot.
+Use the matching plugin, `the_longing.apworld`, and PopTracker pack version when generating a seed. Seeds generated with 1.0.0 keep working; the Peddler's shelf of checks needs a seed generated with 1.1.0 or later. Leave save isolation enabled whenever playing more than one slot.

@@ -47,7 +47,7 @@ namespace TheLongingDecrypted.UI
 
             // Relics
             ["AP_CUSTOM_LANTERN"] = new Thing("Lantern", "A small warm circle that follows me around. It is good company."),
-            ["AP_CUSTOM_CHISEL"] = new Thing("Chisel", "With a fresh edge, even granite gives in a little sooner. The edge does not last."),
+            ["AP_CUSTOM_CHISEL"] = new Thing("Chisel", "Keeps the Shade mining at the peddler's seam. Hone it to mine faster and collect extra coal."),
             ["AP_CUSTOM_MOSS_SACK"] = new Thing("Bottomless sack", "Where I gather one clump of moss, I find a second inside. I reach to the bottom now and then."),
             ["AP_ECHOING_CONCH"] = new Thing("Conch", "It whispers of things lying in the dark. It needs long to find its voice again."),
             ["AP_MUSHROOM_FERTILIZER"] = new Thing("Fertilizer", "I would rather not say where it comes from. The mushrooms do not mind."),
@@ -205,6 +205,7 @@ namespace TheLongingDecrypted.UI
             return own ? $"\"{place}...\" it whispers. \"{item}, for you.\"" : $"\"{place}...\" it whispers. \"{item}. {owner} is missing it.\"";
         }
 
+        public const string MinedCoal = "A lump of coal.";
         public const string BonusCoal = "It split cleanly in two. Twins.";
         public const string BonusMoss = "And another one, inside the sack.";
 
@@ -231,7 +232,7 @@ namespace TheLongingDecrypted.UI
         public const string ShelfWaresLine = "All made down here. Mostly by me. Mostly by accident.";
         public const string ShelfFavorsLine = "I can do small things for you. Small ones.";
 
-        public const string NoCoal = "You do not have the coal for that. It falls from the ceiling over there, if you are patient. You look patient.";
+        public const string NoCoal = "You do not have the coal for that. If you have a mattock, there is a seam just over there.";
         public const string NoMoss = "That is hardly a handful. Come back with more moss.";
         public const string Stuck = "This one is still stuck in the rock. Bring a mattock and we will talk.";
         public const string Gone = "Gone. Somebody is very happy about it, somewhere.";
