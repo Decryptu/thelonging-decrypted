@@ -93,23 +93,23 @@ namespace TheLongingDecrypted.Peddler
         {
             return new List<Offer>
             {
-                Favor("WHISPER", "items/item_conch.png", "A whisper", "I hear things. I could tell you one of them.", 5, 30, () =>
+                Favor("WHISPER", "icons/favor_whisper.png", "A whisper", "I hear things. I could tell you one of them.", 5, 30, () =>
                     Plugin.Session.Whisper(line => FrameHud.Say(Lines.PeddlerName, line, "items/item_conch.png")) ?? Lines.WhisperGiven,
                     () => Plugin.Session.CanWhisper ? null : Lines.ConchSilent),
-                Favor("HOURGLASS", "ink:icons_0023", "A nudge", "I tip my hourglass a little. Only a little. He must not notice.", 6, 60, () =>
+                Favor("HOURGLASS", "icons/favor_hourglass.png", "A nudge", "I tip my hourglass a little. Only a little. He must not notice.", 6, 60, () =>
                 {
                     TMan.AddInstaTime(RelicBag.NapSeconds(0.015));
                     TMan.SaveValues();
                     return Lines.HourglassTipped;
                 }, () => RelicBag.NapSeconds(0.015) > 0L ? null : Lines.HourglassRefused),
-                Favor("ESPRESSO", "items/item_espresso.png", "A small cup", "Hot, black, and gone too soon. Like a good day.", 4, 12, () =>
+                Favor("ESPRESSO", "icons/favor_cup.png", "A small cup", "Hot, black, and gone too soon. Like a good day.", 4, 12, () =>
                 {
                     RelicBag.Brew(45);
                     return Lines.EspressoPoured;
                 }, null),
                 new Offer
                 {
-                    Icon = "icons/ink_moss.png",
+                    Icon = "icons/favor_moss.png",
                     Name = "A soft bargain",
                     Line = "My knees are old. Bring me something soft and I will part with a lump of coal.",
                     Price = Lines.MossPrice(3),

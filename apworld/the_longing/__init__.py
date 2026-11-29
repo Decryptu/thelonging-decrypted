@@ -168,7 +168,7 @@ class LongingWorld(World):
 
     def fill_slot_data(self) -> dict[str, Any]:
         return {
-            "world_version": "1.1.1",
+            "world_version": "1.1.2",
             "goal": self.options.goal.current_key,
             "countdown_length": self.options.countdown_length.current_key,
             "countdown_seconds": self.options.countdown_length.to_seconds(),

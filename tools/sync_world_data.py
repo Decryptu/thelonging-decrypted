@@ -752,7 +752,7 @@ def write_site_catalog(catalog: dict[str, object], items: list[dict[str, object]
         "}",
         "",
         "export const WORLD_CATALOG = {",
-        '  worldVersion: "1.1.1",',
+        '  worldVersion: "1.1.2",',
         '  archipelagoTarget: "0.6.8+",',
         "  summary: {",
     ]

@@ -14,7 +14,7 @@ export interface CatalogCheck {
 }
 
 export const WORLD_CATALOG = {
-  worldVersion: "1.1.1",
+  worldVersion: "1.1.2",
   archipelagoTarget: "0.6.8+",
   summary: {
     total_scenes: 81,
