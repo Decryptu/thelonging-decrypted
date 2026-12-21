@@ -1,14 +1,6 @@
 import "./styles/longing.css";
 
 import {
-  CAVERN_PASSAGES,
-  CAVERN_REGIONS,
-  type CavernRegion,
-  type CheckCategory,
-  formatCheckRequirements,
-  getRegionChecks,
-} from "./data/mapData";
-import {
   type CountdownLength,
   DEFAULT_CONFIG,
   type GoalOption,
@@ -23,8 +15,6 @@ import {
 import { type InstallMethod, type PlayerRole, getSetupSteps } from "./data/setupSteps";
 
 const STORAGE_KEY_SETUP = "thelonging_decrypted_setup_v1";
-const STORAGE_KEY_TRACKER = "thelonging_decrypted_tracker_v1";
-const SVG_NS = "http://www.w3.org/2000/svg";
 const SCREENS = ["menu", "yaml", "map", "setup"] as const;
 type ScreenId = (typeof SCREENS)[number];
 
@@ -54,6 +44,7 @@ function initScreens(): void {
   const sections = document.querySelectorAll<HTMLElement>("[data-screen]");
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-screen-btn]");
 
+  let atlas: Promise<void> | undefined;
   const activate = (screen: ScreenId, updateHash: boolean): void => {
     for (const sec of sections) {
       sec.classList.toggle("is-active", sec.dataset.screen === screen);
@@ -67,6 +58,14 @@ function initScreens(): void {
     }
     if (updateHash && window.location.hash !== `#${screen}`) {
       history.replaceState(null, "", `#${screen}`);
+    }
+    if (screen === "map" && !atlas) {
+      atlas = import("./cavernMap")
+        .then(({ initCavernMap }) => initCavernMap())
+        .catch(() => {
+          atlas = undefined;
+          byId("room-status").textContent = "The atlas could not load. Reopen the map to retry.";
+        });
     }
     window.scrollTo(0, 0);
   };
@@ -361,246 +360,6 @@ function initYamlGenerator(): void {
 }
 
 /* ==========================================================================
-   4. UNDERGROUND KINGDOM MAP
-   ========================================================================== */
-
-function loadCheckedIds(): Set<number> {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_TRACKER);
-    if (!raw) {
-      return new Set<number>();
-    }
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return new Set<number>(parsed.filter((v): v is number => typeof v === "number"));
-    }
-  } catch {
-    // Ignore storage errors in private contexts.
-  }
-  return new Set<number>();
-}
-
-function saveCheckedIds(ids: Set<number>): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY_TRACKER, JSON.stringify(Array.from(ids)));
-  } catch {
-    // Ignore storage errors in private contexts.
-  }
-}
-
-function initCavernMap(): void {
-  const passagesLayer = document.getElementById("map-passages-layer");
-  const nodesLayer = document.getElementById("map-nodes-layer");
-  if (!passagesLayer || !nodesLayer) {
-    return;
-  }
-
-  const filterButtons = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
-  const regionDepth = byId<HTMLElement>("region-depth");
-  const regionName = byId<HTMLElement>("region-name");
-  const regionSummary = byId<HTMLElement>("region-summary");
-  const regionGates = byId<HTMLElement>("region-gates");
-  const regionChecks = byId<HTMLElement>("region-checks");
-  const regionChecksHeading = byId<HTMLElement>("region-checks-heading");
-  const toggleSpoilersBtn = byId<HTMLButtonElement>("toggle-spoilers-btn");
-  const jumpList = byId<HTMLElement>("region-jump-list");
-
-  const regionById = new Map<string, CavernRegion>(CAVERN_REGIONS.map((r) => [r.id, r]));
-  const checkedIds = loadCheckedIds();
-  let activeFilter: "all" | CheckCategory = "all";
-  let selectedId = "shades_home";
-  let showSpoilers = true;
-
-  const renderDrawer = (region: CavernRegion): void => {
-    const allRegionChecks = getRegionChecks(region.id, "all");
-    const visibleChecks = getRegionChecks(region.id, activeFilter);
-    const foundCount = allRegionChecks.filter((c) => checkedIds.has(c.id)).length;
-
-    regionDepth.textContent = `${region.depthLabel} · ${foundCount}/${allRegionChecks.length} found`;
-    regionName.textContent = region.name;
-    regionSummary.textContent = region.summary;
-
-    regionGates.replaceChildren();
-    for (const gate of region.gates) {
-      const li = document.createElement("li");
-      li.textContent = gate;
-      regionGates.appendChild(li);
-    }
-
-    regionChecksHeading.textContent = `Cataloged Checks (${visibleChecks.length})`;
-    toggleSpoilersBtn.textContent = showSpoilers ? "HIDE SPOILERS" : "SHOW SPOILERS";
-
-    regionChecks.replaceChildren();
-    if (!showSpoilers) {
-      const li = document.createElement("li");
-      li.textContent = `${visibleChecks.length} checks hidden (spoilers off). Toggle Show Spoilers to inspect names and logic.`;
-      regionChecks.appendChild(li);
-    } else if (visibleChecks.length === 0 && region.endingNotes.length === 0) {
-      const li = document.createElement("li");
-      li.textContent = "No checks in this region match the current filter.";
-      regionChecks.appendChild(li);
-    } else {
-      for (const ending of region.endingNotes) {
-        if (activeFilter === "all" || activeFilter === "endings") {
-          const li = document.createElement("li");
-          li.textContent = `[Goal] ${ending}`;
-          regionChecks.appendChild(li);
-        }
-      }
-      for (const check of visibleChecks) {
-        const li = document.createElement("li");
-        const label = document.createElement("label");
-        label.style.display = "flex";
-        label.style.alignItems = "flex-start";
-        label.style.gap = "0.45rem";
-        label.style.cursor = "pointer";
-
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = checkedIds.has(check.id);
-        box.addEventListener("change", () => {
-          if (box.checked) {
-            checkedIds.add(check.id);
-          } else {
-            checkedIds.delete(check.id);
-          }
-          saveCheckedIds(checkedIds);
-          renderDrawer(region);
-          renderJumpList();
-        });
-
-        const textSpan = document.createElement("span");
-        const reqSuffix =
-          check.requires.length > 0 ? ` [${formatCheckRequirements(check.requires)}]` : "";
-        textSpan.textContent = `${check.name}${reqSuffix}`;
-        if (box.checked) {
-          textSpan.style.textDecoration = "line-through";
-          textSpan.style.opacity = "0.65";
-        }
-
-        label.appendChild(box);
-        label.appendChild(textSpan);
-        li.appendChild(label);
-        regionChecks.appendChild(li);
-      }
-    }
-  };
-
-  toggleSpoilersBtn.addEventListener("click", () => {
-    showSpoilers = !showSpoilers;
-    const active = regionById.get(selectedId);
-    if (active) {
-      renderDrawer(active);
-    }
-  });
-
-  const renderJumpList = (): void => {
-    jumpList.replaceChildren();
-    for (const region of CAVERN_REGIONS) {
-      const regionTotal = getRegionChecks(region.id, "all").length;
-      const regionFound = getRegionChecks(region.id, "all").filter((c) =>
-        checkedIds.has(c.id),
-      ).length;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `region-jump-btn${region.id === selectedId ? " is-active" : ""}`;
-      btn.textContent = `${region.name} (${regionFound}/${regionTotal})`;
-      btn.addEventListener("click", () => {
-        selectedId = region.id;
-        renderMap();
-        renderJumpList();
-      });
-      jumpList.appendChild(btn);
-    }
-  };
-
-  const renderMap = (): void => {
-    passagesLayer.replaceChildren();
-    nodesLayer.replaceChildren();
-
-    for (const passage of CAVERN_PASSAGES) {
-      const a = regionById.get(passage.from);
-      const b = regionById.get(passage.to);
-      if (!a || !b) {
-        continue;
-      }
-      const line = document.createElementNS(SVG_NS, "line");
-      line.setAttribute("x1", String(a.x));
-      line.setAttribute("y1", String(a.y));
-      line.setAttribute("x2", String(b.x));
-      line.setAttribute("y2", String(b.y));
-      line.setAttribute("class", `map-passage${passage.gated ? " is-gated" : ""}`);
-      passagesLayer.appendChild(line);
-    }
-
-    for (const region of CAVERN_REGIONS) {
-      const matches = activeFilter === "all" || region.categories.includes(activeFilter);
-      const isSelected = region.id === selectedId;
-
-      const group = document.createElementNS(SVG_NS, "g");
-      group.setAttribute(
-        "class",
-        `map-node${isSelected ? " is-selected" : ""}${matches ? "" : " is-dimmed"}`,
-      );
-      group.setAttribute("tabindex", "0");
-      group.setAttribute("role", "button");
-      group.setAttribute("aria-label", `${region.name}: ${region.depthLabel}`);
-
-      // Carved diamond marker (matches angular runic style)
-      const pin = document.createElementNS(SVG_NS, "polygon");
-      const r = isSelected ? 10 : 7;
-      pin.setAttribute(
-        "points",
-        `${region.x},${region.y - r} ${region.x + r},${region.y} ${region.x},${region.y + r} ${region.x - r},${region.y}`,
-      );
-      pin.setAttribute("class", "map-node-pin");
-      group.appendChild(pin);
-
-      const label = document.createElementNS(SVG_NS, "text");
-      label.setAttribute("x", String(region.x));
-      label.setAttribute("y", String(region.y + (region.labelDy ?? -14)));
-      label.setAttribute("class", "map-node-label");
-      label.textContent = region.name;
-      group.appendChild(label);
-
-      const selectRegion = (): void => {
-        selectedId = region.id;
-        renderMap();
-        renderJumpList();
-      };
-
-      group.addEventListener("click", selectRegion);
-      group.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          selectRegion();
-        }
-      });
-
-      nodesLayer.appendChild(group);
-    }
-
-    const active = regionById.get(selectedId);
-    if (active) {
-      renderDrawer(active);
-    }
-  };
-
-  for (const btn of filterButtons) {
-    btn.addEventListener("click", () => {
-      activeFilter = (btn.dataset.filter ?? "all") as "all" | CheckCategory;
-      for (const other of filterButtons) {
-        other.classList.toggle("is-active", other === btn);
-      }
-      renderMap();
-    });
-  }
-
-  renderMap();
-  renderJumpList();
-}
-
-/* ==========================================================================
    5. SETUP CHECKLIST
    ========================================================================== */
 
@@ -754,5 +513,4 @@ function initSetupChecklist(): void {
 initScreens();
 initCountdownClock();
 initYamlGenerator();
-initCavernMap();
 initSetupChecklist();

@@ -1,174 +1,85 @@
 import { type CatalogCheck, WORLD_CATALOG } from "./catalogData";
+import atlas from "./cavernAtlas.json";
 
-export type CheckCategory = "tools" | "books" | "crystals" | "comfort" | "endings";
+export type CheckCategory = CatalogCheck["mapCategory"];
+export const ROOMS = atlas.rooms;
+export const LINKS = atlas.links;
+export type Room = (typeof ROOMS)[number];
 
-export interface CavernRegion {
-  id: string;
-  name: string;
-  depthLabel: string;
-  x: number;
-  y: number;
-  labelDy?: number;
-  summary: string;
-  gates: string[];
-  endingNotes: string[];
-  categories: CheckCategory[];
-}
+export const REGION_NAMES: Readonly<Record<string, string>> = {
+  shades_home: "The Shade’s Home",
+  kings_hall: "The King’s Hall",
+  great_cave: "The Great Halls",
+  library: "The Library",
+  halls_eternity: "Halls of Eternity",
+  mushroom_groves: "Great Cave & Mushroom Groves",
+  crystal_cavern: "Mines & Sulfur Veins",
+  secret_tower: "Secret Tower & Darkness",
+  surface_well: "The Well & Surface",
+};
 
-export interface CavernPassage {
-  from: string;
-  to: string;
-  gated?: boolean;
-}
+const ROOM_NAMES: Readonly<Record<string, string>> = {
+  home: "The Shade’s Home",
+  king: "The King’s Chamber",
+  entrance_hall: "Entrance Hall",
+  entrancehall2: "Lower Entrance Hall",
+  entrancehall3: "North Entrance Hall",
+  treasury: "King’s Treasury",
+  entrance_library: "Library Vestibule",
+  entrance_labyrinth: "Labyrinth Entrance",
+  entrance_eternity: "Entrance to Eternity",
+  hall_L_05: "Secret Hall",
+  hall_L06_behind: "Behind West Hall 06",
+  greatCave_complete: "Great Cave",
+  gallery: "Pillared Gallery",
+  tower: "Secret Tower",
+  exit: "Upper Cavern Exit",
+  brunnen: "The Well",
+  oberwelt: "Surface",
+  mine_01: "Mine Entrance",
+  mine_03: "Sulfur Mine",
+  mine_04: "Coal Mine",
+  mysteryroom_01: "Mystery Room I",
+  mysteryroom_02: "Mystery Room II",
+  up_01: "Upper Passage",
+  up_07: "Upper Exit Gate",
+};
 
-export const REQUIREMENT_LABELS: Readonly<Record<string, string>> = {
-  mattock_1: "Mattock x1",
-  mattock_2: "Mattock x2",
+export const ROOM_GOALS: Readonly<Record<string, string>> = {
+  king: "Wake the Sleeping King",
+  home: "Crystal & Book Hunt turn-in",
+  oberwelt: "Escape to the surface",
+  tower: "Secret Ending",
+};
+
+const REQUIREMENT_LABELS: Readonly<Record<string, string>> = {
+  mattock_1: "Mattock ×1",
+  mattock_2: "Mattock ×2",
   giant_spores: "Giant Mushroom Spores",
-  moss_10: "Cavern Moss x10",
+  moss_10: "Cavern Moss ×10",
   sulfur: "Sulfur",
-  instrument_3: "Musical Instrument Part x3",
+  instrument_3: "Musical Instrument Part ×3",
   paper: "Drawing Paper",
 };
 
-export const CAVERN_REGIONS: readonly CavernRegion[] = [
-  {
-    id: "surface_well",
-    name: "The Well & Surface",
-    depthLabel: "Upper Tunnels",
-    x: 410,
-    y: 64,
-    summary:
-      "The long winding climb beneath the well shaft (`brunnen` -> `oberwelt`). Waiting by the bucket can draw the Old Man or the Troll.",
-    gates: ["Surface Gate Pass", "Giant Mushroom Spores"],
-    endingNotes: ["Escape to the Surface Ending"],
-    categories: ["tools", "comfort", "endings"],
-  },
-  {
-    id: "secret_tower",
-    name: "Secret Tower & Darkness",
-    depthLabel: "High Crevice",
-    x: 378,
-    y: 162,
-    summary:
-      "The hidden tower above the Great Cave (`tower`) holding 6 shelf books, a Mattock, the Tower Big Crystal, and the Secret Key.",
-    gates: ["Surface Gate Pass", "Giant Mushroom Spores"],
-    endingNotes: ["Secret Ending (requires Secret Key)"],
-    categories: ["tools", "books", "crystals", "endings"],
-  },
-  {
-    id: "library",
-    name: "The Library",
-    depthLabel: "West Ruin",
-    x: 212,
-    y: 332,
-    summary:
-      "A three-story stone ruin (`library`) holding 19 classic literature volumes beyond the Library Vestibule door.",
-    gates: ["Library Door Pass"],
-    endingNotes: [],
-    categories: ["books"],
-  },
-  {
-    id: "halls_eternity",
-    name: "Halls of Eternity",
-    depthLabel: "Southwest Labyrinth",
-    x: 118,
-    y: 422,
-    summary:
-      "Sixteen labyrinth chambers leading to an endless white corridor (`halls_of_eternity`) with the Horse Head trophy, carpets, curtains, and Black Crystal.",
-    gates: ["Labyrinth Traversal (Mattock x2 for Black Crystal)"],
-    endingNotes: [],
-    categories: ["crystals", "comfort"],
-  },
-  {
-    id: "great_cave",
-    name: "The Great Halls",
-    depthLabel: "Central Crossroads",
-    x: 398,
-    y: 288,
-    summary:
-      "The arched east and west halls, Moss Cliff, Moss Grottos, Face Chamber, and Secret Hall (L05) behind the Mystery Door.",
-    gates: ["Open Hub (Secret Key for Secret Hall L05; Mattock x1/x2 for White & Blue Crystals)"],
-    endingNotes: [],
-    categories: ["tools", "books", "crystals", "comfort"],
-  },
-  {
-    id: "shades_home",
-    name: "The Shade's Home",
-    depthLabel: "Central Hearth",
-    x: 396,
-    y: 348,
-    labelDy: 24,
-    summary:
-      "The Shade's private chamber (`home`). Burning coal and sulfur, building the bed, drawing, playing music, and digging side walls speed time.",
-    gates: ["Starting Region (Mattock x1 for wall expansion & home mattock)"],
-    endingNotes: ["Crystal & Book Hunt Goal Turn-In"],
-    categories: ["tools", "comfort", "endings"],
-  },
-  {
-    id: "mushroom_groves",
-    name: "Great Cave & Mushroom Groves",
-    depthLabel: "East Passages",
-    x: 548,
-    y: 350,
-    labelDy: -16,
-    summary:
-      "The vast upper-east cavern (`exit` & `greatCave_complete`) with 58 mushroom grow spots, Spider Flower, Purple Crystal, Lapis, and fuel.",
-    gates: ["Surface Gate Pass (Giant Mushroom Spores for trampoline climb)"],
-    endingNotes: [],
-    categories: ["tools", "crystals", "comfort"],
-  },
-  {
-    id: "crystal_cavern",
-    name: "Mines & Sulfur Veins",
-    depthLabel: "Far East Grotto",
-    x: 696,
-    y: 338,
-    labelDy: 28,
-    summary:
-      "The timbered mining tunnels (`mine_01`, `mine_03`, `mine_04`) rich in timber, yellow sulfur deposits, and a deep coal seam.",
-    gates: ["Surface Gate Pass", "Mattock x1 (for Sulfur & Coal veins)"],
-    endingNotes: [],
-    categories: ["comfort"],
-  },
-  {
-    id: "kings_hall",
-    name: "The King's Hall",
-    depthLabel: "Deepest Throne",
-    x: 356,
-    y: 484,
-    labelDy: 48,
-    summary:
-      "The sleeping King's throne, King's Stairs, Entrance Halls, Treasury, and sealed Mystery Rooms (`king` through `entrancehall3`).",
-    gates: ["Open Hub (Secret Key for Mystery Rooms; Mattock x2 for Rose Crystals)"],
-    endingNotes: ["Wake the Sleeping King Ending"],
-    categories: ["tools", "books", "crystals", "comfort", "endings"],
-  },
-];
+export const CHECKS_BY_ROOM = new Map<string, CatalogCheck[]>();
+for (const check of WORLD_CATALOG.checks) {
+  const checks = CHECKS_BY_ROOM.get(check.scene);
+  if (checks) checks.push(check);
+  else CHECKS_BY_ROOM.set(check.scene, [check]);
+}
 
-export const CAVERN_PASSAGES: readonly CavernPassage[] = [
-  { from: "kings_hall", to: "shades_home" },
-  { from: "shades_home", to: "great_cave" },
-  { from: "great_cave", to: "library", gated: true },
-  { from: "great_cave", to: "halls_eternity" },
-  { from: "great_cave", to: "mushroom_groves", gated: true },
-  { from: "mushroom_groves", to: "crystal_cavern", gated: true },
-  { from: "mushroom_groves", to: "secret_tower", gated: true },
-  { from: "secret_tower", to: "surface_well", gated: true },
-];
-
-export function getRegionChecks(
-  regionId: string,
-  filter: "all" | CheckCategory = "all",
-): readonly CatalogCheck[] {
-  return WORLD_CATALOG.checks.filter(
-    (c) => c.regionId === regionId && (filter === "all" || c.mapCategory === filter),
+export function roomName(id: string): string {
+  return (
+    ROOM_NAMES[id] ??
+    id
+      .replace(/^hall_R_/i, "east hall ")
+      .replace(/^hall[ _]L[ _]/i, "west hall ")
+      .replaceAll("_", " ")
+      .replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
   );
 }
 
 export function formatCheckRequirements(reqs: readonly string[]): string {
-  if (reqs.length === 0) {
-    return "No extra items";
-  }
-  return reqs.map((r) => REQUIREMENT_LABELS[r] ?? r).join(" + ");
+  return reqs.map((req) => REQUIREMENT_LABELS[req] ?? req).join(" + ");
 }

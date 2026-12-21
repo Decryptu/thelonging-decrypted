@@ -336,7 +336,9 @@ def resolve_script(
     return monoscripts.get((target, path_id))
 
 
-def extract_catalog(game_dir: Path) -> dict[str, object]:
+def extract_catalog(
+    game_dir: Path, map_waypoints: dict[str, list[dict]] | None = None
+) -> dict[str, object]:
     game_data = game_dir / "The Longing_Data"
     bundle_path = game_data / "data.unity3d"
     managed_dir = game_data / "Managed"
@@ -449,6 +451,8 @@ def extract_catalog(game_dir: Path) -> dict[str, object]:
 
             if cls == "WayPointManager":
                 wps = tree.get("waypoints", [])
+                if map_waypoints is not None and wps:
+                    map_waypoints[sname] = wps
                 waypoint_count = len(wps)
                 for wi, wp in enumerate(wps):
                     dst = wp.get("loadSceneNrOnReach", -1)

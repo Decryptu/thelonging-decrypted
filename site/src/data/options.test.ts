@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getRegionChecks } from "./mapData";
+import { WORLD_CATALOG } from "./catalogData";
+import { LINKS, ROOMS } from "./mapData";
 import {
   DEFAULT_CONFIG,
   PRESETS,
@@ -67,8 +68,19 @@ describe("YAML generator options", () => {
     if (fullPreset) {
       expect(countEnabledChecks({ playerName: "Shade", ...fullPreset.config })).toBe(160);
     }
-    expect(getRegionChecks("library", "books").length).toBe(19);
-    expect(getRegionChecks("kings_hall", "tools").length).toBeGreaterThanOrEqual(8);
+    const rooms = new Map(ROOMS.map((room) => [room.id, room]));
+    for (const check of WORLD_CATALOG.checks) {
+      expect(rooms.get(check.scene)?.region).toBe(check.regionId);
+    }
+    for (const room of ROOMS) {
+      expect(room.path).toMatch(/^M/);
+      for (const exit of room.exits) {
+        expect(rooms.has(exit)).toBe(true);
+        expect(
+          LINKS.some(([a, b]) => (a === room.id && b === exit) || (a === exit && b === room.id)),
+        ).toBe(true);
+      }
+    }
   });
 
   it("validates every built-in preset cleanly", () => {

@@ -103,6 +103,10 @@ pnpm run test       # Vitest unit tests
 pnpm run build      # production build to site/dist
 ```
 
+The website atlas draws room paths from Unity waypoint coordinates and connects rooms using transitions from the same scene data. Its kingdom overview uses a schematic graph layout because each scene has its own coordinate origin. Regenerate the atlas from a local game install with `python tools/build_cavern_atlas.py`. The generator dependencies are `UnityPy[ttgen]==1.25.4`, `networkx==3.6.1`, and `numpy`. The script exports navigation paths and scene IDs without texture or sprite assets.
+
+Live mode uses Archipelago’s `Tracker` tag and the slot’s checked and missing location IDs. It requests item names for completed checks and keeps manual progress in the existing browser storage key.
+
 ## Contributions
 
 - Branch from `main` using `feature/<task>`.

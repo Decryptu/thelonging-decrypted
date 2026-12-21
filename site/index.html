@@ -141,7 +141,7 @@
                 </span>
                 <span class="game-btn-body">
                   <span class="game-btn-title">CAVERN MAP</span>
-                  <span class="game-btn-sub">Inspect the Underground Kingdom regions, gates, and checks</span>
+                  <span class="game-btn-sub">Explore cavern rooms and track checks live</span>
                 </span>
               </button>
 
@@ -183,12 +183,12 @@
               </div>
               <div class="shade-dialogue-copy">
                 <p>
-                  <strong>Version 1.1.2</strong> is live: matched BepInEx 5 x86 plugin,
+                  <strong>Version 1.2.0</strong> is live: matched BepInEx 5 x86 plugin,
                   <code>the_longing.apworld</code> (Archipelago 0.6.8+ with Universal Tracker
                   support), and PopTracker pack covering 66 rooms, 160 checks, and 99 items.
                   Download from
                   <a href="https://github.com/Decryptu/thelonging-decrypted/releases/latest">GitHub Releases</a>,
-                  craft an option-synced YAML, or inspect the cavern map.
+                  generate a YAML, or follow your Archipelago slot live on the cavern map.
                 </p>
               </div>
               <button
@@ -487,7 +487,7 @@
             <div class="cavern-viewport">
               <div class="cavern-bar">
                 <h2 id="map-heading">UNDERGROUND KINGDOM</h2>
-                <div class="map-filters" id="map-filters" role="group" aria-label="Filter cavern regions">
+                <div class="map-filters" id="map-filters" role="group" aria-label="Filter checks">
                   <button type="button" class="filter-tile is-active" data-filter="all">ALL</button>
                   <button type="button" class="filter-tile" data-filter="tools">TOOLS</button>
                   <button type="button" class="filter-tile" data-filter="books">BOOKS</button>
@@ -497,134 +497,69 @@
                 </div>
               </div>
 
-              <div class="cavern-stage">
-                <!-- Real Underground Kingdom silhouette modeled from secret_map_4k -->
-                <svg
-                  id="cavern-svg"
-                  class="cavern-svg"
-                  viewBox="0 0 800 540"
-                  role="img"
-                  aria-label="Map of the Underground Kingdom in The Longing"
-                >
-                  <rect width="800" height="540" fill="#000000" />
+              <details class="live-room">
+                <summary>Track an Archipelago room</summary>
+                <form id="room-connect-form">
+                  <label>
+                    Room address
+                    <input name="address" placeholder="archipelago.gg:38281" required spellcheck="false">
+                  </label>
+                  <label>
+                    Slot name
+                    <input name="slot" required spellcheck="false">
+                  </label>
+                  <label>
+                    Password (optional)
+                    <input name="password" type="password" autocomplete="off">
+                  </label>
+                  <button type="submit" class="filter-tile" id="room-connect">Connect</button>
+                  <button type="button" class="filter-tile" id="room-disconnect" hidden>Disconnect</button>
+                </form>
+              </details>
 
-                  <!-- Upper jagged dark blue-grey cavern tunnels toward the Well & Surface -->
-                  <path
-                    d="M204 114 L236 86 L282 70 L340 58 L452 52 L582 48 L692 46 L690 56 L584 59 L456 64 L344 70 L286 82 L248 96 L224 114 L288 116 L354 132 L434 138 L488 134 L486 144 L430 149 L348 144 L282 126 L210 124 Z"
-                    fill="#1f2332"
-                    stroke="#0b0c12"
-                    stroke-width="1.5"
-                  />
-                  <path
-                    d="M312 150 L392 158 L474 170 L470 180 L432 204 L410 222 L396 220 L422 194 L452 178 L386 169 L310 160 Z"
-                    fill="#1d202e"
-                    stroke="#0b0c12"
-                    stroke-width="1.5"
-                  />
-                  <!-- Upper cavern chamber (Secret Tower / Darkness ridge) -->
-                  <path d="M335 208 L360 192 L412 195 L438 224 L480 226 L535 228 L535 248 L430 248 L335 238 Z" fill="#232229" stroke="#0d0c10" stroke-width="2" />
+              <div class="atlas-toolbar">
+                <p id="room-status" role="status">Manual tracking</p>
+                <span id="atlas-progress"></span>
+                <div class="atlas-zoom" role="group" aria-label="Map zoom">
+                  <button type="button" class="filter-tile" id="atlas-zoom-out" aria-label="Zoom out">−</button>
+                  <button type="button" class="filter-tile" id="atlas-zoom-in" aria-label="Zoom in">+</button>
+                </div>
+              </div>
 
-                  <!-- Upper spiral staircase -->
-                  <path d="M386 244 C382 260 398 265 394 282 C390 292 384 298 388 308 L404 308 C408 296 402 288 406 274 C409 262 400 250 402 244 Z" fill="#4f2f25" stroke="#080400" stroke-width="2" />
-
-                  <!-- Moss Cliffs (upper-west ledge) -->
-                  <path d="M148 294 L245 292 L252 310 L144 312 Z" fill="#433223" stroke="#080400" stroke-width="2" />
-                  <path d="M92 318 L175 330 L172 346 L88 332 Z" fill="#3a2a1d" stroke="#080400" stroke-width="2" />
-
-                  <!-- 3-story ruined Library (mid-left teal stone building) -->
-                  <g>
-                    <path d="M188 318 L206 308 L226 312 L236 320 L236 362 L188 362 Z" fill="#384a4e" stroke="#080400" stroke-width="2" />
-                    <path d="M196 326 h8 v9 h-8 Z M210 326 h8 v9 h-8 Z M223 326 h7 v9 h-7 Z M196 342 h8 v9 h-8 Z M210 342 h8 v9 h-8 Z M223 342 h7 v9 h-7 Z" fill="#182226" />
-                  </g>
-
-                  <!-- Southwest Labyrinth & Halls of Eternity (ending in bright white door) -->
-                  <g fill="#262b33" stroke="#080400" stroke-width="1.5">
-                    <rect x="44" y="408" width="22" height="12" />
-                    <rect x="72" y="404" width="28" height="13" />
-                    <rect x="106" y="401" width="32" height="14" />
-                    <rect x="144" y="396" width="38" height="14" />
-                    <rect x="52" y="426" width="26" height="12" />
-                    <rect x="86" y="424" width="30" height="13" />
-                    <rect x="122" y="422" width="34" height="13" />
-                    <rect x="100" y="442" width="46" height="13" />
-                    <!-- White doorway at end of Eternity -->
-                    <rect x="142" y="443" width="6" height="11" fill="#edeae2" stroke="none" />
-                  </g>
-
-                  <!-- Central Great Halls horseshoe & Shade's Home -->
-                  <path d="M294 316 C318 292 468 292 492 316 L492 356 L464 356 L464 328 C446 312 340 312 322 328 L322 356 L294 356 Z" fill="#633a32" stroke="#080400" stroke-width="2" />
-                  <!-- Pillared Gallery (left of home) -->
-                  <rect x="312" y="338" width="52" height="18" fill="#5e3645" stroke="#080400" stroke-width="2" />
-                  <!-- Shade's Home (central chamber + pink mushroom ceiling) -->
-                  <path d="M368 332 L396 322 L424 332 L424 362 L368 362 Z" fill="#6c3e35" stroke="#080400" stroke-width="2" />
-                  <circle cx="384" cy="326" r="3" fill="#b46b94" />
-                  <circle cx="396" cy="323" r="3.5" fill="#c77aa6" />
-                  <circle cx="408" cy="326" r="3" fill="#b46b94" />
-                  <!-- Hearth fire glow chamber (east of home) -->
-                  <rect x="426" y="338" width="46" height="18" fill="#704327" stroke="#080400" stroke-width="2" />
-                  <path d="M432 352 Q449 338 466 352 Z" fill="#d98a2b" />
-
-                  <!-- East Sulfur/Mushroom tunnels leading to Crystal Cavern -->
-                  <path d="M494 338 L556 326 L618 336 L658 334 L658 352 L610 356 L552 346 L494 356 Z" fill="#463125" stroke="#080400" stroke-width="2" />
-                  <path d="M518 364 L574 362 L574 378 L518 378 Z" fill="#3c2b20" stroke="#080400" stroke-width="2" />
-
-                  <!-- Far-East Crystal Cavern & Waterfall -->
-                  <g>
-                    <path d="M658 326 L696 308 L742 320 L768 340 L748 358 L658 356 Z" fill="#3a3335" stroke="#080400" stroke-width="2" />
-                    <!-- Glowing blue crystal cluster -->
-                    <polygon points="694,352 699,330 704,352" fill="#9bd5f7" />
-                    <polygon points="704,352 710,324 715,352" fill="#c2e8ff" />
-                    <polygon points="714,352 720,334 724,352" fill="#7ab8e0" />
-                  </g>
-
-                  <!-- Lower spiral stair descending to the King's Hall -->
-                  <path d="M388 364 C384 382 400 390 396 410 C392 424 386 432 390 444 L406 444 C410 430 404 420 408 404 C412 388 402 374 404 364 Z" fill="#523025" stroke="#080400" stroke-width="2" />
-
-                  <!-- Deepest chamber: The King's Throne Hall -->
-                  <g>
-                    <path d="M294 468 C294 432 326 418 356 418 C386 418 416 434 416 468 C416 502 390 524 356 524 C320 524 294 502 294 468 Z" fill="#6b4423" stroke="#080400" stroke-width="2.5" />
-                    <!-- Twin stone pillars -->
-                    <rect x="322" y="426" width="11" height="84" fill="#3d434a" stroke="#080400" stroke-width="1.5" />
-                    <rect x="378" y="426" width="11" height="84" fill="#3d434a" stroke="#080400" stroke-width="1.5" />
-                    <!-- Sleeping King crown silhouette -->
-                    <path d="M342 440 L347 458 L355 442 L363 458 L368 440 L365 466 L345 466 Z" fill="#1b120b" />
-                  </g>
-
-                  <!-- Dynamic passages & region pins injected by main.ts -->
+              <div class="cavern-stage" id="cavern-stage" tabindex="0" role="region" aria-label="Scrollable cavern atlas">
+                <svg id="cavern-svg" class="cavern-svg" viewBox="0 0 900 600" role="group" aria-label="Cavern rooms and passages">
                   <g id="map-passages-layer"></g>
                   <g id="map-nodes-layer"></g>
+                  <text id="atlas-selected-label" class="atlas-selected-label" aria-hidden="true"></text>
                 </svg>
               </div>
+              <p class="atlas-caption">Waypoints and exits come from the game’s scenes. Room positions in this overview are schematic.</p>
             </div>
 
-            <!-- Right: waypoint_HUD_new_0002.png style drawer -->
-            <aside class="waypoint-drawer" aria-live="polite">
+            <aside class="waypoint-drawer" aria-label="Selected room">
               <div class="drawer-head">
-                <span class="drawer-depth" id="region-depth">Central Hearth</span>
-                <h3 id="region-name">The Shade's Home</h3>
+                <span class="drawer-depth" id="region-depth"></span>
+                <h3 id="region-name">The Shade’s Home</h3>
               </div>
 
               <div class="drawer-body">
-                <p class="drawer-summary" id="region-summary"></p>
-
                 <div class="drawer-section">
-                  <h4>Requirements &amp; Logic</h4>
-                  <ul class="drawer-gates" id="region-gates"></ul>
+                  <label class="atlas-room-picker">Jump to room
+                    <select id="atlas-room-picker"></select>
+                  </label>
+                  <svg id="room-paths" class="room-paths" role="img" aria-label="Walkable paths in the selected room">
+                    <path id="room-path"></path>
+                  </svg>
+                  <div class="room-exits" id="room-exits" role="group" aria-label="Connected rooms"></div>
                 </div>
-
                 <div class="drawer-section">
                   <div class="range-label-row">
-                    <h4 id="region-checks-heading">Cataloged Checks</h4>
+                    <h4 id="region-checks-heading">Checks</h4>
                     <button type="button" class="filter-tile" id="toggle-spoilers-btn">
-                      HIDE SPOILERS
+                      Hide check names
                     </button>
                   </div>
                   <ul class="drawer-checks" id="region-checks"></ul>
-                </div>
-
-                <div class="drawer-section">
-                  <h4>Jump to Region</h4>
-                  <div class="region-jump-list" id="region-jump-list"></div>
                 </div>
               </div>
             </aside>
@@ -683,7 +618,7 @@
                 <div class="setup-footer">
                   <button type="button" class="stone-btn" id="reset-setup-btn">RESET CHECKLIST</button>
                   <div class="setup-links">
-                    <a href="https://github.com/Decryptu/thelonging-decrypted/releases/latest">RELEASES (v1.1.2)</a>
+                    <a href="https://github.com/Decryptu/thelonging-decrypted/releases/latest">RELEASES (v1.2.0)</a>
                     <a href="https://github.com/Decryptu/thelonging-decrypted/blob/main/apworld/the_longing/docs/setup_en.md">SETUP &amp; RECOVERY</a>
                     <a href="https://github.com/Decryptu/thelonging-decrypted/issues">REPORT AN ISSUE</a>
                   </div>
