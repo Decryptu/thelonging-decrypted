@@ -34,7 +34,11 @@ namespace TheLongingDecrypted.Peddler
         // Which prompt the plank currently shows. Cleared so the next prompt redraws its own picture.
         private static readonly FieldInfo DrawnIconField = AccessTools.Field(typeof(GameManagerScript), "OCPLNBACHIE");
 
-        private static Transform _keeper;
+        // The spider's feet, on the worn middle of the counter.
+        private static readonly Vector3 CounterSpot = new Vector3(0f, -0.60f, 0f);
+
+        private static SpriteRenderer _keeper;
+        private static int _pose;
 
         public static bool InGallery => SceneManager.GetActiveScene().name == GalleryScene;
 
@@ -63,12 +67,15 @@ namespace TheLongingDecrypted.Peddler
         private static void BuildStall()
         {
             var stall = Sketch("PeddlerStall", null, StallPosition, "shop/shop_stall.png", 2);
-            // Behind the counter, in front of the window.
-            _keeper = Sketch("Peddler", stall.transform, StallPosition, "shop/shopkeeper_idle.png", 1).transform;
+            _keeper = new GameObject("PeddlerSpider").AddComponent<SpriteRenderer>();
+            _keeper.transform.SetParent(stall.transform, false);
+            _keeper.transform.localPosition = CounterSpot;
+            _keeper.sortingOrder = 3;
+            _pose = -1;
 
             var glow = new GameObject("PeddlerLantern").AddComponent<SpriteRenderer>();
             glow.transform.SetParent(stall.transform, false);
-            glow.transform.localPosition = new Vector3(0.94f, 0.2f, -0.1f);
+            glow.transform.localPosition = new Vector3(0.94f, 0.37f, -0.1f);
             glow.transform.localScale = Vector3.one * 2.4f;
             glow.sprite = Cosmetics.SoftGlow.Sprite;
             glow.color = new Color(1f, 0.72f, 0.36f, 0.22f);
@@ -157,10 +164,14 @@ namespace TheLongingDecrypted.Peddler
             {
                 return;
             }
-            // Slow breathing rather than bobbing.
-            float breath = Mathf.Sin(Time.time * 1.3f);
-            _keeper.localPosition = new Vector3(0f, -0.05f + breath * 0.012f, 0f);
-            _keeper.localScale = new Vector3(1f - breath * 0.004f, 1f + breath * 0.008f, 1f);
+            int pose = SpiderKeeper.Pose;
+            if (pose != _pose)
+            {
+                _pose = pose;
+                _keeper.sprite = CustomAssetLoader.LoadSprite(SpiderKeeper.Small[pose], new Vector2(0.5f, 0.06f));
+            }
+            _keeper.transform.localPosition = CounterSpot + new Vector3(0f, SpiderKeeper.Lift * 0.16f, 0f);
+            _keeper.transform.localScale = new Vector3(1f, 1f + SpiderKeeper.Breath, 1f);
         }
 
         // ---- prompt -----------------------------------------------------------------------------------------------------
@@ -178,12 +189,12 @@ namespace TheLongingDecrypted.Peddler
             {
                 return;
             }
-            // An open hand suits a trade better than the Face's frown.
-            var hand = NativeUi.GameSprite("icons_0005");
+            // The game already has a plank with a spider on it.
+            var spider = NativeUi.GameSprite("icons_0015");
             var image = plank.GetComponent<Image>();
-            if (hand != null && image != null)
+            if (spider != null && image != null)
             {
-                image.sprite = hand;
+                image.sprite = spider;
                 DrawnIconField?.SetValue(__instance, -1);
             }
             foreach (var label in plank.GetComponentsInChildren<Text>(true))
@@ -306,7 +317,10 @@ namespace TheLongingDecrypted.Peddler
     /// <summary>The spot in front of the counter.</summary>
     internal sealed class PeddlerInteractable : Interactable
     {
+        private const float NoticeDistance = 2.6f;
+
         private bool _ready;
+        private bool _noticed;
 
         public void Prepare(int priority)
         {
@@ -322,6 +336,7 @@ namespace TheLongingDecrypted.Peddler
         {
             if (_ready)
             {
+                NoticeShade();
                 return;
             }
             var game = FindObjectOfType<GameManagerScript>();
@@ -330,6 +345,26 @@ namespace TheLongingDecrypted.Peddler
                 IOBFMOECLLM = game;
                 game.RefreshInteractables();
                 _ready = true;
+            }
+        }
+
+        /// <summary>The spider raises its legs once whenever the Shade comes near.</summary>
+        private void NoticeShade()
+        {
+            var shade = IOBFMOECLLM != null ? IOBFMOECLLM.GetPlayerTr() : null;
+            if (shade == null)
+            {
+                return;
+            }
+            float distance = Mathf.Abs(shade.position.x - transform.position.x);
+            if (!_noticed && distance < NoticeDistance)
+            {
+                _noticed = true;
+                SpiderKeeper.Greet(1.4f);
+            }
+            else if (_noticed && distance > NoticeDistance + 0.8f)
+            {
+                _noticed = false;
             }
         }
 

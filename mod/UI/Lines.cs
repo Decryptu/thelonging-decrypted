@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace TheLongingDecrypted.UI
 {
     /// <summary>
-    /// Everything the Shade and the Peddler say. Written in the Shade's own voice: patient, dry, first person,
+    /// Everything the Shade says, and what the Peddler screeches. Written in the Shade's own voice: patient, dry, first person,
     /// and unaware of buttons, slots, percentages, or multiworlds.
     /// </summary>
     internal static class Lines
@@ -47,10 +47,10 @@ namespace TheLongingDecrypted.UI
 
             // Relics
             ["AP_CUSTOM_LANTERN"] = new Thing("Lantern", "A small warm circle that follows me around. It is good company."),
-            ["AP_CUSTOM_CHISEL"] = new Thing("Chisel", "Keeps the Shade mining at the peddler's seam. Hone it to mine faster and collect extra coal."),
+            ["AP_CUSTOM_CHISEL"] = new Thing("Chisel", "With it I can keep on chipping at the spider's seam. Honed, I work faster, and every lump splits in two."),
             ["AP_CUSTOM_MOSS_SACK"] = new Thing("Bottomless sack", "Where I gather one clump of moss, I find a second inside. I reach to the bottom now and then."),
             ["AP_ECHOING_CONCH"] = new Thing("Conch", "It whispers of things lying in the dark. It needs long to find its voice again."),
-            ["AP_MUSHROOM_FERTILIZER"] = new Thing("Fertilizer", "I would rather not say where it comes from. The mushrooms do not mind."),
+            ["AP_MUSHROOM_FERTILIZER"] = new Thing("Fertilizer", "I would rather not know what is in the pot. The mushrooms do not mind."),
             ["TIME_SKIP_43200"] = new Thing("Snooze button", "The king stirs, I press it, we both drift off for a while. It is hard to do twice in a row."),
             ["AP_BUFF_ESPRESSO"] = new Thing("Double espresso", "Bitter. For one short minute I am in a hurry."),
 
@@ -58,14 +58,14 @@ namespace TheLongingDecrypted.UI
             ["AP_HAT_CROWN"] = new Thing("Tiny crown", "It must be a copy. The king would have noticed."),
             ["AP_HAT_HELMET"] = new Thing("Miner's helmet", "The candle drips on my nose."),
             ["AP_HAT_MUSHROOM"] = new Thing("Mushroom cap", "I hope it is not still growing."),
-            ["AP_HAT_MIFFY"] = new Thing("Rabbit beanie", "It has ears. I have never felt so listened to."),
+            ["AP_HAT_MIFFY"] = new Thing("Miffy beanie", "Two dots, a small cross, and two ears. It is the kindest face down here."),
             ["AP_HAT_TOPHAT"] = new Thing("Top hat", "For formal waiting."),
             ["AP_HAT_SPIDER"] = new Thing("Spider friend", "She likes the view from up there."),
             ["AP_HAT_FLOWER"] = new Thing("Flower crown", "Something grew without any sun. Now it grows on me."),
             ["AP_HAT_NIGHTCAP"] = new Thing("Nightcap", "Four hundred days is a long night."),
 
             // Companions
-            ["AP_PET_ROCK"] = new Thing("Pebble", "It says nothing. We get along well."),
+            ["AP_PET_ROCK"] = new Thing("Pebble", "I drew its face myself. It says nothing. We get along well."),
             ["AP_PET_SPIDER"] = new Thing("Little spider", "Eight small steps for every two of mine."),
         };
 
@@ -211,51 +211,62 @@ namespace TheLongingDecrypted.UI
 
         // ---- peddler ----------------------------------------------------------------------------------------------------
 
-        public const string PeddlerName = "The Peddler";
-        public const string TalkToPeddler = "Talk to the peddler";
+        // The Peddler is a spider. It cannot talk: it screeches, and does things between asterisks. Descriptions on the
+        // card are the Shade's own thoughts.
+        public const string PeddlerName = "The spider";
+        public const string TalkToPeddler = "Trade with the spider";
 
         public static readonly string[] Greetings =
         {
-            "Ah. A customer. I had almost stopped waiting.",
-            "You have coal dust on your beak. Good. Come closer.",
-            "I was here before the king slept. Business was slow then, too.",
-            "No hurry. Nothing here spoils.",
-            "The windows are pretty, are they not? They are not for sale.",
+            "Skreee! *hops in place*",
+            "*waves with four legs at once*",
+            "Krrr-krrr. *dusts off the counter with a hairy foot*",
+            "*drops from the web, lands on the counter, looks proud*",
+            "Skrii? *tilts its whole body to one side*",
+            "*blinks one eye, then the other* Krrr.",
+            "*drums on the wood with eight feet* Skree-skree!",
         };
 
         public const string ShelfFar = "From afar";
-        public const string ShelfWares = "My wares";
+        public const string ShelfWares = "Wares";
         public const string ShelfFavors = "Favors";
 
-        public const string ShelfFarLine = "These washed up from other worlds. I do not ask how.";
-        public const string ShelfFarEmpty = "Nothing has washed up. It comes and goes.";
-        public const string ShelfWaresLine = "All made down here. Mostly by me. Mostly by accident.";
-        public const string ShelfFavorsLine = "I can do small things for you. Small ones.";
+        public const string ShelfFarLine = "*lowers small bundles of silk from the beam, one by one*";
+        public const string ShelfFarEmpty = "*shakes the web* ...Krrr. *nothing falls out*";
+        public const string ShelfWaresLine = "Skrii! *pushes everything it owns to the edge of the counter*";
+        public const string ShelfFavorsLine = "*rubs its front legs together* Krrr-krrr-krrr.";
 
-        public const string NoCoal = "You do not have the coal for that. If you have a mattock, there is a seam just over there.";
-        public const string NoMoss = "That is hardly a handful. Come back with more moss.";
-        public const string Stuck = "This one is still stuck in the rock. Bring a mattock and we will talk.";
-        public const string Gone = "Gone. Somebody is very happy about it, somewhere.";
-        public const string Owned = "You have that already. I remember, because I was sad to see it go.";
-        public const string Sold = "A fair trade. It will find its way.";
-        public const string SoldKeep = "Yours. Be good to it.";
-        public const string Resting = "I just did that for you. Let me rest.";
-        public const string HourglassTipped = "There. A little less king to wait for.";
-        public const string HourglassRefused = "He is nearly awake. I will not touch it now.";
-        public const string MossTaken = "Soft. I will sleep on it.";
-        public const string EspressoPoured = "Drink it while it is hot. Then run.";
-        public const string WhisperGiven = "Listen closely. I will only say it once.";
+        public const string NoCoal = "Skreee! *points three legs at my empty pouch, and a fourth at the coal seam*";
+        public const string NoMoss = "*pats the moss, measures it, shakes its body* Skrrr. *holds its legs further apart*";
+        public const string Stuck = "*pulls at the bundle with six legs. It is stuck in the rock* Skree! *swings an invisible mattock*";
+        public const string Gone = "*turns the empty thread around twice* Krrr.";
+        public const string Owned = "*looks at the empty spot, then at me, then at the empty spot*";
+        public const string Sold = "Skree! *cuts the thread. The bundle is gone before it lands*";
+        public const string SoldKeep = "*pushes it over with both front legs, and waves it goodbye*";
+        public const string Resting = "*has rolled itself into a ball* ...krrr... *one leg waves me away*";
+        public const string HourglassTipped = "*looks left. Looks right. Nudges the hourglass* ...Skrii.";
+        public const string HourglassRefused = "*hides behind the hourglass, and trembles* Skrrrr!";
+        public const string MossTaken = "*jumps into the moss, and turns around in it three times* Krrrrr.";
+        public const string EspressoPoured = "*slides a tiny cup across the counter* SKREEE! *cannot sit still either*";
+        public const string WhisperGiven = "*lays one foot on a thread, and holds very still* ...Skrii!";
+        public const string ThreadsSilent = "*plucks a thread, and listens. Nothing plucks back* Krrr...";
 
-        public const string WrappedName = "Something wrapped in cloth";
-        public const string WrappedLine = "I have not opened it. That would be rude.";
+        public const string WrappedName = "Something wrapped in silk";
+        public const string WrappedLine = "It has not been opened. I hope it is not somebody.";
         public const string PayWord = "Trade";
 
         public static string ForSomebody(string player)
         {
-            return $"It belongs to {player}. They would be glad to have it back.";
+            return $"The silk says {player}. They would be glad to have it back.";
         }
 
-        public const string ForMe = "It has your name on it. I can read, you know.";
+        public const string ForMe = "My own name is woven into the silk. The spelling is quite good.";
+
+        /// <summary>What the spider weaves after it has felt something far away.</summary>
+        public static string WovenWhisper(string place, string item, string owner, bool own)
+        {
+            return own ? $"*weaves a picture* {place}. {item}. *points at me*" : $"*weaves a picture* {place}. {item}. *points far away, to {owner}*";
+        }
 
         public static string Price(int coal)
         {

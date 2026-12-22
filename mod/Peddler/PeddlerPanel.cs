@@ -35,6 +35,9 @@ namespace TheLongingDecrypted.Peddler
         private float _openedAt;
         private Vector3 _openedFrom;
         private float _nextRefresh;
+        private Movement _shade;
+        private Image _spider;
+        private int _pose;
 
         private sealed class Tile
         {
@@ -83,14 +86,14 @@ namespace TheLongingDecrypted.Peddler
             {
                 return;
             }
-            var shade = FindObjectOfType<Movement>();
-            bool walkedOff = shade == null || Vector2.Distance(shade.transform.position, _openedFrom) > 2.2f;
+            bool walkedOff = _shade == null || Vector2.Distance(_shade.transform.position, _openedFrom) > 2.2f;
             bool dismissed = Time.unscaledTime > _openedAt + 0.3f && (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Escape));
             if (walkedOff || dismissed || !PeddlerStall.InGallery)
             {
                 Close();
                 return;
             }
+            MoveSpider();
             if (Time.unscaledTime >= _nextRefresh)
             {
                 _nextRefresh = Time.unscaledTime + 0.25f;
@@ -108,8 +111,8 @@ namespace TheLongingDecrypted.Peddler
                 return;
             }
             _openedAt = Time.unscaledTime;
-            var shade = FindObjectOfType<Movement>();
-            _openedFrom = shade != null ? shade.transform.position : Vector3.zero;
+            _shade = FindObjectOfType<Movement>();
+            _openedFrom = _shade != null ? _shade.transform.position : Vector3.zero;
             _selected = _hovered = null;
             _tiles.Clear();
             _tabs.Clear();
@@ -142,7 +145,8 @@ namespace TheLongingDecrypted.Peddler
             NativeUi.Place(closeRect, Width - 46f, 0f, 46f, 42f);
 
             ShowTab(_tab);
-            _speech.text = Lines.Greetings[UnityEngine.Random.Range(0, Lines.Greetings.Length)];
+            _speech.Act(Lines.Greetings[UnityEngine.Random.Range(0, Lines.Greetings.Length)]);
+            SpiderKeeper.Jump(2);
         }
 
         private void BuildPeddler(RectTransform panel)
@@ -152,12 +156,13 @@ namespace TheLongingDecrypted.Peddler
             var window = NativeUi.Rect("Window", frame.transform);
             NativeUi.Stretch(window, 15f);
             window.gameObject.AddComponent<RectMask2D>();
-            var peddler = NativeUi.Icon("Peddler", window, CustomAssetLoader.LoadSprite("shop/shopkeeper_idle.png", new Vector2(0.5f, 0.5f)));
-            var rect = peddler.rectTransform;
+            _spider = NativeUi.Icon("Spider", window, null);
+            var rect = _spider.rectTransform;
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
             rect.pivot = new Vector2(0.5f, 0f);
-            rect.sizeDelta = new Vector2(280f, 350f);
-            rect.anchoredPosition = new Vector2(6f, -92f);
+            rect.sizeDelta = new Vector2(262f, 213f);
+            _pose = -1;
+            MoveSpider();
 
             var name = NativeUi.Text("Name", panel, 30f, NativeUi.Accent, TextAlignmentOptions.Center);
             name.text = Lines.PeddlerName;
@@ -168,6 +173,18 @@ namespace TheLongingDecrypted.Peddler
 
             _purse = NativeUi.Text("Purse", panel, 22f, NativeUi.Accent, TextAlignmentOptions.Bottom).Fit(16f);
             NativeUi.Place(_purse.rectTransform, 40f, 586f, 292f, 92f);
+        }
+
+        private void MoveSpider()
+        {
+            int pose = SpiderKeeper.Pose;
+            if (pose != _pose)
+            {
+                _pose = pose;
+                _spider.sprite = CustomAssetLoader.LoadSprite(SpiderKeeper.Large[pose], new Vector2(0.5f, 0.5f));
+            }
+            _spider.rectTransform.anchoredPosition = new Vector2(0f, 14f + SpiderKeeper.Lift * 34f);
+            _spider.rectTransform.localScale = new Vector3(1f, 1f + SpiderKeeper.Breath, 1f);
         }
 
         private void BuildTabs(RectTransform panel)
@@ -221,7 +238,7 @@ namespace TheLongingDecrypted.Peddler
                 _tabs[i].Normal = NativeUi.Plank(i == tab ? 3 : 1);
                 _tabs[i].Refresh();
             }
-            _speech.text = tab == 0 ? (offers.Count == 0 ? Lines.ShelfFarEmpty : Lines.ShelfFarLine) : tab == 1 ? Lines.ShelfWaresLine : Lines.ShelfFavorsLine;
+            _speech.Act(tab == 0 ? (offers.Count == 0 ? Lines.ShelfFarEmpty : Lines.ShelfFarLine) : tab == 1 ? Lines.ShelfWaresLine : Lines.ShelfFavorsLine);
             RefreshState();
         }
 
@@ -269,7 +286,6 @@ namespace TheLongingDecrypted.Peddler
             tile.Sweep.fillClockwise = false;
             tile.Sweep.color = new Color(0.10f, 0.065f, 0.06f, 0.75f);
 
-
             tile.Ring = NativeUi.Image("Ring", square.transform, NativeUi.GameSprite("auswahlbild"));
             tile.Ring.fillCenter = false;
             NativeUi.Stretch(tile.Ring.rectTransform, size * 0.06f);
@@ -303,7 +319,7 @@ namespace TheLongingDecrypted.Peddler
             bool any = shown != null;
             _detailName.text = any ? shown.Name : string.Empty;
             bool sold = any && shown.IsGone != null && shown.IsGone();
-            _detailLine.text = !any ? string.Empty : sold ? (_tab == 1 ? Lines.Owned : Lines.Gone) : shown.Line;
+            _detailLine.Act(!any ? string.Empty : sold ? (_tab == 1 ? Lines.Owned : Lines.Gone) : shown.Line);
             _detailPrice.text = any && !sold ? shown.Price : string.Empty;
             _trade.gameObject.SetActive(_selected != null && shown == _selected && !sold);
             if (_selected != null)
@@ -322,7 +338,15 @@ namespace TheLongingDecrypted.Peddler
                 return;
             }
             var offer = _selected;
-            _speech.text = PeddlerTrade.Trade(offer, out bool done);
+            _speech.Act(PeddlerTrade.Trade(offer, out bool done));
+            if (done)
+            {
+                SpiderKeeper.Jump(3);
+            }
+            else
+            {
+                SpiderKeeper.Greet(1.2f);
+            }
             if (done && _tab != 2)
             {
                 _selected = null;

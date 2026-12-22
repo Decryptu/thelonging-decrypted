@@ -601,9 +601,9 @@ namespace TheLongingDecrypted.UI
             var title = NativeUi.Text("Title", plank.transform, 25f, NativeUi.Accent);
             var body = NativeUi.Text("Body", plank.transform, 22f, NativeUi.Ink);
             title.text = notice.Title;
-            body.text = notice.Body;
+            string line = body.Act(notice.Body);
             float titleHeight = string.IsNullOrEmpty(notice.Title) ? 0f : title.GetPreferredValues(notice.Title, inner, 0f).y;
-            float bodyHeight = body.GetPreferredValues(notice.Body, inner, 0f).y;
+            float bodyHeight = body.GetPreferredValues(line, inner, 0f).y;
             float height = Mathf.Max(84f, titleHeight + bodyHeight + pad * 2f);
 
             root.sizeDelta = new Vector2(width, height);

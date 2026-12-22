@@ -267,7 +267,7 @@ def export_option_schema() -> dict[str, Any]:
     """Export canonical option metadata for syncing the player hub YAML generator."""
     return {
         "game": "The Longing",
-        "world_version": "1.2.0",
+        "world_version": "1.3.0",
         "options": {
             "goal": {
                 "type": "choice",

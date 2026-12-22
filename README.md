@@ -8,7 +8,7 @@ An unofficial [Archipelago](https://archipelago.gg) multiworld and randomizer fo
 
 Shuffle tools, keys, books, crystals, mushrooms, home comforts, progressive mobility, and time boosts across the Underground Kingdom, exchange items with players in other Archipelago worlds, and tailor the 400-day countdown to fit a real multiworld session.
 
-- [Latest Release (`v1.2.0`)](https://github.com/Decryptu/thelonging-decrypted/releases/latest) — matched BepInEx 5 x86 plugin, `the_longing.apworld`, and PopTracker pack
+- [Latest Release (`v1.3.0`)](https://github.com/Decryptu/thelonging-decrypted/releases/latest) — matched BepInEx 5 x86 plugin, `the_longing.apworld`, and PopTracker pack
 - [Player hub & YAML generator](https://decryptu.github.io/thelonging-decrypted/)
 - [Setup & save recovery guide](apworld/the_longing/docs/setup_en.md)
 - [Development guide](DEVELOPMENT.md)
@@ -16,7 +16,7 @@ Shuffle tools, keys, books, crystals, mushrooms, home comforts, progressive mobi
 
 ## Status
 
-**Version 1.2.0** adds a game-derived cavern atlas and live Archipelago check tracking to the player hub.
+**Version 1.3.0** redraws every picture the mod adds in the pen-and-ink style of the game, and hands the Peddler's stall to an old cave spider.
 
 - **World & logic:** 66 playable rooms, 160 locations (including 7 room discoveries and 8 Peddler checks), and 99 items for Archipelago 0.6.8+ (`the_longing.apworld`), with YAML-less Universal Tracker support built in.
 - **Client plugin (`mod/`):** BepInEx 5 x86 (`net472`) plugin with per-slot isolated saves (`Archipelago/<seed>_<slot>/`), persistent countdown checkpoints (`AP_CLOCK_OFFSET_SECONDS`), progressive walking pace (`1×`–`2×`), 3-ring native waypoint recall (**Shift-click Go or Home**), DeathLink, and everything you own shown in the game's own carved frame.

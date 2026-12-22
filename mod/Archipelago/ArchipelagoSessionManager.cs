@@ -513,7 +513,7 @@ namespace TheLongingDecrypted.Archipelago
         /// Asks what lies at a random unchecked location. Returns why that is impossible, or null once the answer is on
         /// its way to <paramref name="heard"/> on the main thread.
         /// </summary>
-        public string Whisper(Action<string> heard)
+        public string Whisper(Action<string> heard, Func<string, string, string, bool, string> phrase = null)
         {
             if (!IsConnected || !ActiveConfig.AutoHints)
             {
@@ -536,7 +536,7 @@ namespace TheLongingDecrypted.Archipelago
                         return;
                     }
                     var offer = Describe(session, info);
-                    string line = Lines.ConchWhisper(place, offer.ItemName, offer.PlayerName, offer.IsMine);
+                    string line = (phrase ?? Lines.ConchWhisper)(place, offer.ItemName, offer.PlayerName, offer.IsMine);
                     _mainThreadQueue.Enqueue(() =>
                     {
                         _delivery.Note(line);

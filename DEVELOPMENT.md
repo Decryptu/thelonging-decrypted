@@ -12,7 +12,7 @@ Everything a contributor needs to inspect *The Longing*, run the player hub loca
 | `mod/` | BepInEx 5 x86 C# client plugin (`net472`, Harmony patches, Archipelago client, interface built from the game's own sprites and fonts) |
 | `site/` | GitHub Pages player hub (Vite + TypeScript, option-synced YAML generator, interactive cavern tracker, branching setup checklist), deployed from `main` |
 | `assets/` | Project emblem (`logo.png`) |
-| `tools/` | Scripts: `extract_catalog.py`, `build_head_anchors.py`, `sync_world_data.py`, `build_apworld.py`, `build_tracker_pack.py`, `decode_save.py`, `decompile.ps1`, `check_public_metadata.py` |
+| `tools/` | Scripts: `extract_catalog.py`, `build_head_anchors.py`, `draw_assets.py` (with `inkpen.py`), `sync_world_data.py`, `build_apworld.py`, `build_tracker_pack.py`, `decode_save.py`, `decompile.ps1`, `check_public_metadata.py` |
 | `.githooks/` | Publication metadata hooks (`commit-msg`, `pre-push`) |
 | `local/` | Ignored local directory for save backups, decompiled classes (`local/code/`), local NuGet cache, and extracted research assets |
 
@@ -84,6 +84,14 @@ python tools/build_head_anchors.py
 # Build the BepInEx 5 x86 plugin (net472)
 dotnet build mod/TheLongingDecrypted.csproj -c Release
 ```
+
+Every picture in `mod/CustomAssets/` is drawn by `tools/draw_assets.py` (requires Pillow). Edit the drawing there instead of the PNG, then redraw it by name:
+
+```powershell
+python tools/draw_assets.py hat_miffy
+```
+
+Loose files in the plugin's `CustomAssets/` folder replace the embedded pictures, so delete that folder when testing redrawn ones.
 
 For local playtesting, copy `TheLongingDecrypted.dll`, `Archipelago.MultiClient.Net.dll`, and `Newtonsoft.Json.dll` from `mod/bin/Release/net472/` into `BepInEx/plugins/TheLongingDecrypted/`. Use disposable slots and leave the vanilla save untouched. When inspecting a slot with `python tools/decode_save.py <save-path> --filter AP_`, look for `AP_CLOCK_OFFSET_SECONDS` in the save under `Archipelago/<seed>_<slot>/`.
 

@@ -25,7 +25,7 @@ namespace TheLongingDecrypted.Peddler
         /// <summary>No longer on the shelf.</summary>
         public Func<bool> IsGone;
 
-        /// <summary>Hands it over. Returns the Peddler's words.</summary>
+        /// <summary>Hands it over. Returns what the Peddler does about it, or null when it could not be handed over.</summary>
         public Func<string> Hand;
 
         /// <summary>0 when fresh, 1 when the Peddler has only just done it.</summary>
@@ -64,7 +64,7 @@ namespace TheLongingDecrypted.Peddler
                     Price = Lines.Price(price),
                     Coal = price,
                     IsGone = () => session.IsLocationChecked(location.Id),
-                    Refusal = () => !session.IsConnected ? Lines.MultiworldAsleep : stuck && !HasMattock() ? Lines.Stuck : null,
+                    Refusal = () => !session.IsConnected ? Lines.ThreadsSilent : stuck && !HasMattock() ? Lines.Stuck : null,
                     Hand = () => session.ReportLocation(location.Id, location.Name) ? Lines.Sold : null,
                 });
             }
@@ -93,16 +93,18 @@ namespace TheLongingDecrypted.Peddler
         {
             return new List<Offer>
             {
-                Favor("WHISPER", "icons/favor_whisper.png", "A whisper", "I hear things. I could tell you one of them.", 5, 30, () =>
-                    Plugin.Session.Whisper(line => FrameHud.Say(Lines.PeddlerName, line, "items/item_conch.png")) ?? Lines.WhisperGiven,
-                    () => Plugin.Session.CanWhisper ? null : Lines.ConchSilent),
-                Favor("HOURGLASS", "icons/favor_hourglass.png", "A nudge", "I tip my hourglass a little. Only a little. He must not notice.", 6, 60, () =>
+                Favor("WHISPER", "icons/favor_whisper.png", "A trembling thread", "It feels everything that lies in the dark through its threads. It could show me one of them.", 5, 30, () =>
+                    Plugin.Session.Whisper(line => FrameHud.Say(Lines.PeddlerName, line, "icons/favor_whisper.png"), Lines.WovenWhisper) == null
+                        ? Lines.WhisperGiven
+                        : null,
+                    () => Plugin.Session.CanWhisper ? null : Lines.ThreadsSilent),
+                Favor("HOURGLASS", "icons/favor_hourglass.png", "A nudge", "It tips the hourglass a little. Only a little. The king must not notice.", 6, 60, () =>
                 {
                     TMan.AddInstaTime(RelicBag.NapSeconds(0.015));
                     TMan.SaveValues();
                     return Lines.HourglassTipped;
                 }, () => RelicBag.NapSeconds(0.015) > 0L ? null : Lines.HourglassRefused),
-                Favor("ESPRESSO", "icons/favor_cup.png", "A small cup", "Hot, black, and gone too soon. Like a good day.", 4, 12, () =>
+                Favor("ESPRESSO", "icons/favor_cup.png", "A small cup", "Hot, black, and gone too soon. I do not ask where a spider gets coffee.", 4, 12, () =>
                 {
                     RelicBag.Brew(45);
                     return Lines.EspressoPoured;
@@ -111,7 +113,7 @@ namespace TheLongingDecrypted.Peddler
                 {
                     Icon = "icons/favor_moss.png",
                     Name = "A soft bargain",
-                    Line = "My knees are old. Bring me something soft and I will part with a lump of coal.",
+                    Line = "It would like something soft for its nest, and gives me a lump of coal for it.",
                     Price = Lines.MossPrice(3),
                     Moss = 3,
                     Hand = () =>
@@ -123,7 +125,7 @@ namespace TheLongingDecrypted.Peddler
             };
         }
 
-        /// <summary>Attempts the trade. Returns the Peddler's words.</summary>
+        /// <summary>Attempts the trade. Returns what the Peddler does about it.</summary>
         public static string Trade(Offer offer, out bool done)
         {
             done = false;
@@ -148,7 +150,7 @@ namespace TheLongingDecrypted.Peddler
             string words = offer.Hand();
             if (words == null)
             {
-                return Lines.MultiworldAsleep;
+                return Lines.ThreadsSilent;
             }
             if (offer.Coal > 0)
             {
@@ -197,7 +199,10 @@ namespace TheLongingDecrypted.Peddler
                 Hand = () =>
                 {
                     string words = hand();
-                    RelicBag.StartWait(stamp, restMinutes * 60d);
+                    if (words != null)
+                    {
+                        RelicBag.StartWait(stamp, restMinutes * 60d);
+                    }
                     return words;
                 },
             };

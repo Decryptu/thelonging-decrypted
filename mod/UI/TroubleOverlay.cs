@@ -50,8 +50,9 @@ namespace TheLongingDecrypted.UI
             _thread = NativeUi.Image("Thread", _root, FrameHud.SolidSprite());
             _thread.color = new Color(0.75f, 0.72f, 0.70f, 0.55f);
             _thread.enabled = false;
-            _spider = NativeUi.Icon("Visitor", _root, CustomAssetLoader.LoadSprite("pets/pet_spider.png", new Vector2(0.5f, 0.5f)));
-            _spider.rectTransform.sizeDelta = new Vector2(104f, 104f);
+            _spider = NativeUi.Icon("Visitor", _root, CustomAssetLoader.LoadSprite("shop/visitor.png", new Vector2(0.5f, 0.5f)));
+            _spider.rectTransform.sizeDelta = new Vector2(200f, 200f);
+            _spider.rectTransform.pivot = new Vector2(0.5f, 1f);
             _spider.enabled = false;
         }
 
@@ -97,7 +98,7 @@ namespace TheLongingDecrypted.UI
             float sway = Mathf.Sin(Time.time * 1.6f) * 10f * drop;
             Place(_thread.rectTransform, new Vector2(sway * 0.5f, -depth * 0.5f), new Vector2(2f, depth));
             _spider.rectTransform.anchorMin = _spider.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            _spider.rectTransform.anchoredPosition = new Vector2(sway, -depth - 22f);
+            _spider.rectTransform.anchoredPosition = new Vector2(sway * 0.5f, 1f - depth);
             _spider.rectTransform.localRotation = Quaternion.Euler(0f, 0f, sway * 0.6f);
         }
 

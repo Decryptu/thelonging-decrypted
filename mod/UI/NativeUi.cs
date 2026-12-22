@@ -319,6 +319,51 @@ namespace TheLongingDecrypted.UI
             return text;
         }
 
+        private static TMP_SpriteAsset _asterisk;
+
+        /// <summary>Sets a line that may hold *actions*. The game's font has no asterisk, so a drawn one stands in for it.</summary>
+        public static string Act(this TextMeshProUGUI text, string line)
+        {
+            if (line != null && line.IndexOf('*') >= 0 && Asterisk() != null)
+            {
+                text.spriteAsset = _asterisk;
+                line = line.Replace("*", "<sprite=0 tint=1>");
+            }
+            text.text = line;
+            return line;
+        }
+
+        private static TMP_SpriteAsset Asterisk()
+        {
+            if (_asterisk != null)
+            {
+                return _asterisk;
+            }
+            var texture = CustomAssetLoader.LoadTextureOrNull("icons/asterisk.png");
+            var shader = Shader.Find("TextMeshPro/Sprite");
+            if (texture == null || shader == null)
+            {
+                return null;
+            }
+            _asterisk = ScriptableObject.CreateInstance<TMP_SpriteAsset>();
+            _asterisk.name = "Asterisk";
+            _asterisk.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            _asterisk.hashCode = TMP_TextUtilities.GetSimpleHashCode(_asterisk.name);
+            _asterisk.spriteSheet = texture;
+            _asterisk.material = new Material(shader) { mainTexture = texture, hideFlags = HideFlags.DontUnloadUnusedAsset };
+            _asterisk.materialHashCode = TMP_TextUtilities.GetSimpleHashCode("Asterisk Material");
+            _asterisk.spriteInfoList = new List<TMP_Sprite>
+            {
+                new TMP_Sprite
+                {
+                    name = "asterisk", hashCode = TMP_TextUtilities.GetSimpleHashCode("asterisk"), unicode = '*', scale = 0.62f,
+                    width = texture.width, height = texture.height, xAdvance = texture.width, yOffset = texture.height * 1.45f
+                }
+            };
+            _asterisk.UpdateLookupTables();
+            return _asterisk;
+        }
+
         /// <summary>Shrinks long lines the way the vanilla dialogue labels do.</summary>
         public static TextMeshProUGUI Fit(this TextMeshProUGUI text, float min)
         {

@@ -166,7 +166,7 @@ namespace TheLongingDecrypted.Patches
                     "Summary: Every time the Shade chips a rock in the Pillared Gallery, a mysterious vessel in Hallownest receives a Mothwing Cloak—and sends back a very affectionate love letter wrapped around a lump of Coal.",
                     "Chapter 1: Connected by the Socket",
                     "\"Received Progressive Walk Speed from Knight_Slot2,\" the glowing rune announced in the corner of the Shade's vision. His heart skipped a beat. His legs felt lighter, faster, positively electric.",
-                    "He hurried to the Cavern Peddler's stall, clutching four warm lumps of coal against his chest. \"Send him the Bargain Relic #3,\" the Shade told the Peddler breathlessly. \"And tell him... tell him I'm wearing the King's Tiny Crown tonight.\""
+                    "He hurried to the Peddler's stall, clutching four warm lumps of coal against his chest. \"Send him the Bargain Relic #3,\" the Shade told the spider breathlessly. \"And tell him... tell him I'm wearing the King's Tiny Crown tonight.\" The spider blushed in all eight knees."
                 }
             ),
             new FanficVolume(

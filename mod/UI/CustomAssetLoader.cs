@@ -13,7 +13,7 @@ namespace TheLongingDecrypted.UI
     /// </summary>
     internal static class CustomAssetLoader
     {
-        private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<(string, Vector2), Sprite> SpriteCache = new Dictionary<(string, Vector2), Sprite>();
         private static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
         public static void ClearCache()
@@ -71,7 +71,8 @@ namespace TheLongingDecrypted.UI
                 byte[] bytes = fullPath != null ? File.ReadAllBytes(fullPath) : LoadEmbeddedAssetBytes(relativePath);
                 if (bytes != null && bytes.Length > 0)
                 {
-                    texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    // Smaller copies keep the pen strokes smooth where a picture is shown below its own size.
+                    texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
                     if (ImageConversion.LoadImage(texture, bytes))
                     {
                         texture.name = Path.GetFileNameWithoutExtension(relativePath);
@@ -82,6 +83,7 @@ namespace TheLongingDecrypted.UI
                     }
                     else
                     {
+                        UnityEngine.Object.Destroy(texture);
                         texture = null;
                     }
                 }
@@ -97,7 +99,7 @@ namespace TheLongingDecrypted.UI
         /// <summary>Returns null when neither a file nor an embedded picture exists.</summary>
         public static Sprite LoadSprite(string relativePath, Vector2 pivot)
         {
-            string key = relativePath + "|" + pivot.x + "|" + pivot.y;
+            var key = (relativePath, pivot);
             if (SpriteCache.TryGetValue(key, out var cached))
             {
                 return cached;
