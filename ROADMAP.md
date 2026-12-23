@@ -1,6 +1,6 @@
 # Roadmap
 
-What is planned for *The Longing Decrypted* beyond `1.3.0`. Shipped work lives in git history and [GitHub Releases](https://github.com/Decryptu/thelonging-decrypted/releases).
+What is planned for *The Longing Decrypted* beyond `1.4.0`. Shipped work lives in git history and [GitHub Releases](https://github.com/Decryptu/thelonging-decrypted/releases).
 
 ## Goal
 

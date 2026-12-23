@@ -6,11 +6,12 @@
     <AssemblyName>TheLongingDecrypted</AssemblyName>
     <RootNamespace>TheLongingDecrypted</RootNamespace>
     <Product>The Longing Decrypted</Product>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <PlatformTarget>x86</PlatformTarget>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PathMap>$(MSBuildProjectDirectory)=/mod</PathMap>
     <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
     <LongingGameDir Condition="'$(LongingGameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\The Longing</LongingGameDir>
     <LongingManagedDir>$(LongingGameDir)\The Longing_Data\Managed</LongingManagedDir>

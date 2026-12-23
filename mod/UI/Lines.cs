@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Archipelago.MultiClient.Net.Enums;
 
 namespace TheLongingDecrypted.UI
 {
@@ -116,12 +118,24 @@ namespace TheLongingDecrypted.UI
             return $"It belongs to {owner}. I sent it on its way.";
         }
 
-        public static string WhileAway(int count)
+        public static string ItemFrom(string item, string sender) => $"{item} from {sender}";
+
+        /// <summary>Names the first few things that arrived, and counts the rest.</summary>
+        public static string WhileAway(IList<string> arrivals)
         {
-            return count == 1
-                ? "Something arrived while I was not looking."
-                : $"{count} things arrived while I was not looking.";
+            const int named = 4;
+            int more = arrivals.Count - named;
+            string list = string.Join(", ", arrivals.Take(named).ToArray());
+            return (arrivals.Count == 1 ? "Something arrived" : $"{Capital(Number(arrivals.Count))} things arrived")
+                + $" while I was not looking. {list}{(more > 0 ? $", and {Number(more)} more" : string.Empty)}.";
         }
+
+        public static string AndMore(int count)
+        {
+            return count == 1 ? "And one more thing. I wrote it down." : $"And {Number(count)} more things. I wrote them all down.";
+        }
+
+        public const string AndMoreTitle = "So much at once";
 
         public const string WhileAwayTitle = "How the time flies";
 
@@ -184,6 +198,10 @@ namespace TheLongingDecrypted.UI
         public const string MultiworldName = "Far worlds";
         public const string MultiworldAwake = "I can feel other worlds through the stone.";
         public const string MultiworldAsleep = "The stone is quiet. No other world can hear me.";
+        public const string MultiworldListening = "I lay my ear against the stone, and wait.";
+        public const string MultiworldLost = "The stone went quiet. I will keep listening for the other worlds.";
+        public const string MultiworldBack = "There they are again. I can hear the other worlds.";
+        public const string KeptForLater = "I will send this on its way as soon as the stone can hear me again.";
 
         // ---- relics ---------------------------------------------------------------------------------------------------
 
@@ -285,6 +303,83 @@ namespace TheLongingDecrypted.UI
             return $"I have {c} and {m}.";
         }
 
+        // ---- voices, whispers, and places ----------------------------------------------------------------------------------
+
+        public const string ServerName = "A deep voice";
+        public const string OtherGoal = "Their waiting is over. Good for them.";
+
+        public static string Countdown(int seconds)
+        {
+            return seconds > 0 ? $"{Capital(Number(seconds))} more seconds of waiting." : "Now.";
+        }
+
+        public static string HintHere(string place) => $"It waits for me here, in my own caves: {place}.";
+        public static string HintAfar(string place, string finder) => $"It lies in the world of {finder}: {place}.";
+        public static string HintForOther(string place, string owner) => $"{owner} is missing it. I should look here: {place}.";
+        public static string TrapFrom(string sender) => $"{sender} sent me this. I am sure they meant well.";
+
+        public const string PageHere = "Myself";
+        public const string PageVoices = "Voices";
+        public const string PageWhispers = "Whispers";
+        public const string PagePlaces = "Places";
+
+        public const string VoicesEmpty = "Nobody has said anything yet. I can wait.";
+        public const string VoicesPrompt = "Say something...";
+        public const string VoicesHelp = "Enter speaks. A line that begins with ! asks the deep voice, such as !help or !remaining.";
+        public const string NobodyHears = "Nobody can hear me right now.";
+        public const string WhispersNone = "Nobody has whispered to me yet.";
+        public const string WhispersForMe = "What I am missing";
+        public const string WhispersForOthers = "What others are missing in my caves";
+        public const string WhispersFound = "Already found";
+        public const string AskItemTitle = "Ask about something";
+        public const string AskNeeded = "What would open a way";
+        public const string AskOthers = "Everything else";
+        public const string PlacesReach = "Within reach";
+        public const string PlacesShut = "Out of reach";
+        public const string PlacesFound = "Found";
+        public const string PlacesNothing = "Nothing at all. That is a strange feeling.";
+        public const string PlacesHere = "right here";
+        public const string PlacesSelect = "I could choose one, and ask what lies there.";
+        public const string WhispersSelect = "I could choose something, and ask where it lies.";
+        public const string PlacesName = "Places to look";
+        public const string Ask = "Ask";
+
+        public static string AskPrice(int cost, int points)
+        {
+            if (cost <= 0)
+            {
+                return "Asking costs nothing.";
+            }
+            string purse = $"An answer costs {cost} points. I have {points}.";
+            return points >= cost ? $"{purse} Enough for {Number(points / cost)}." : purse;
+        }
+
+        public static string PlacesCount(int reach, int here, int left)
+        {
+            if (left == 0)
+            {
+                return "I have looked everywhere.";
+            }
+            if (reach == 0)
+            {
+                return "Everything that is left lies behind something. I have to wait for help.";
+            }
+            string near = here == 0 ? "None of them here." : here == 1 ? "One of them right here." : $"{Capital(Number(here))} of them right here.";
+            return (reach == 1 ? "There is one place I can still look." : $"There are {Number(reach)} places I can still look.") + " " + near;
+        }
+
+        public static string Needs(IEnumerable<string> items) => "I would need " + string.Join(", ", items.ToArray());
+
+        public static string GoalNeeds(ICollection<string> items)
+        {
+            return items.Count == 0 ? "Nothing stands in my way any more." : Needs(items) + " first.";
+        }
+
+        public static string Unsent(int count)
+        {
+            return count == 1 ? "One thing waits to be sent." : $"{Capital(Number(count))} things wait to be sent.";
+        }
+
         // ---- traps ---------------------------------------------------------------------------------------------------------
 
         private static readonly string[] Gloom =
@@ -353,7 +448,26 @@ namespace TheLongingDecrypted.UI
             return $"I have found {Number(found)} of {Number(total)} things.";
         }
 
-        public const string NeverKnock = "I have to leave the caves before I can listen to a different world.";
+        public const string PortWrong = "That is not a port. It should be a number, such as 38281.";
+        public const string FieldsMissing = "I need to know the server and the player.";
+
+        public static string NoAnswer(string address) => $"Nobody answered at {address}. The room may be asleep.";
+
+        public static string Refused(ConnectionRefusedError error, string slot)
+        {
+            switch (error)
+            {
+                case ConnectionRefusedError.InvalidSlot: return $"There is no player named {slot} in this room.";
+                case ConnectionRefusedError.InvalidGame: return $"{slot} plays a different game in this room.";
+                case ConnectionRefusedError.SlotAlreadyTaken: return $"Somebody else is already listening as {slot}.";
+                case ConnectionRefusedError.IncompatibleVersion: return "This room speaks a different version of Archipelago.";
+                case ConnectionRefusedError.InvalidPassword: return "The password is not right.";
+                default: return $"The room turned me away ({error}).";
+            }
+        }
+
+        public const string CannotLeave = "I cannot leave from here. I should try again somewhere quiet.";
+        public const string NeverKnock = "Two worlds cannot share one save. I have to begin on the first page to listen to a different one.";
 
         // ---- shut doors --------------------------------------------------------------------------------------------------------
 

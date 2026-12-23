@@ -1,21 +1,29 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Reflection;
+using System.Threading.Tasks;
 using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.BounceFeatures.DeathLink;
 using Archipelago.MultiClient.Net.Enums;
 using Archipelago.MultiClient.Net.Helpers;
 using Archipelago.MultiClient.Net.MessageLog.Messages;
 using Archipelago.MultiClient.Net.Models;
+using Archipelago.MultiClient.Net.Packets;
+using HarmonyLib;
 using TheLongingDecrypted.Generated;
 using TheLongingDecrypted.Patches;
 using TheLongingDecrypted.UI;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace TheLongingDecrypted.Archipelago
 {
-    /// <summary>What lies wrapped on one of the Peddler's far shelves.</summary>
+    /// <summary>What lies at one of this world's places, and whose it is.</summary>
     public sealed class ShopOffer
     {
         public string ItemName { get; }
@@ -32,205 +40,499 @@ namespace TheLongingDecrypted.Archipelago
         }
     }
 
+    /// <summary>One of this world's hints, with every name already looked up.</summary>
+    public sealed class HeardHint
+    {
+        public string Item;
+        public string Place;
+        public string Finder;
+        public string Owner;
+        public string Entrance;
+        public long PlaceId;
+        public long ItemId;
+        public ItemFlags Flags;
+        public bool ForMe;
+        public bool InMyWorld;
+        public bool Found;
+    }
+
+    public enum LinkState
+    {
+        /// <summary>Nobody asked to listen.</summary>
+        Idle,
+        Connecting,
+        Connected,
+
+        /// <summary>The link dropped by itself; the next attempt is scheduled.</summary>
+        Waiting,
+    }
+
     public sealed class ArchipelagoSessionManager
     {
         public const string GameName = "The Longing";
         private const string ReceivedIndexPrefKey = "AP_RECEIVED_ITEM_INDEX";
         private const string CountdownAppliedPrefKey = "AP_COUNTDOWN_INITIALIZED";
         private const string GoalSentPrefKey = "AP_GOAL_COMPLETED";
+        private const string UnsentPrefKey = "AP_UNSENT_CHECKS";
+        private const string BeenInLibraryPrefKey = "AP_BEEN_IN_LIBRARY";
+        private const string BeenInMinesPrefKey = "AP_BEEN_IN_MINES";
+        private const float ScoutPatience = 10f;
+        private static readonly float[] RetryDelays = { 3f, 5f, 10f, 20f, 40f, 60f };
+
+        private sealed class Target
+        {
+            public string Host;
+            public int Port;
+            public string Slot;
+            public string Password;
+            public string Address => $"{Host}:{Port}";
+        }
+
+        private sealed class ScoutRequest
+        {
+            public long[] Ids;
+            public Action Heard;
+            public float Deadline;
+        }
 
         private readonly ItemDeliveryService _delivery;
-        private readonly ConcurrentQueue<Action> _mainThreadQueue = new ConcurrentQueue<Action>();
+
+        // Filled by the network threads, emptied on the main thread.
+        private readonly ConcurrentQueue<Action> _arrivals = new ConcurrentQueue<Action>();
         private readonly HashSet<long> _checkedLocations = new HashSet<long>();
-        private readonly ConcurrentDictionary<long, ShopOffer> _shopOffers = new ConcurrentDictionary<long, ShopOffer>();
+        private readonly SortedSet<long> _unsent = new SortedSet<long>();
+        private readonly Dictionary<long, ShopOffer> _known = new Dictionary<long, ShopOffer>();
+        private readonly Dictionary<string, int> _received = new Dictionary<string, int>();
+        private readonly Queue<ScoutRequest> _scouts = new Queue<ScoutRequest>();
+
+        private static readonly FieldInfo RawSocketField = AccessTools.Field(typeof(ArchipelagoSocketHelper), "Socket");
 
         private ArchipelagoSession _session;
+
+        // Set by the network threads. The socket itself still claims to be open after the other side has vanished.
+        private volatile ArchipelagoSession _broken;
         private DeathLinkService _deathLinkService;
+        private Target _target;
+        private ScoutRequest _scouting;
+        private DeathLink _pendingDeathLink;
+        private Crossing _crossing;
+        private List<HeardHint> _hints = new List<HeardHint>();
         private bool _initialSyncPending;
         private bool _initialCountdownPending;
-        private DeathLink _pendingDeathLink;
+        private bool _itemsWaiting;
+        private bool _saveWanted;
+        private int _attempt;
+        private int _retries;
+        private float _retryAt;
+        private float _connectedAt;
 
-        public bool IsConnected => _session != null && _session.Socket != null && _session.Socket.Connected;
-        public string StatusMessage { get; private set; } = "Disconnected";
+        public LinkState State { get; private set; } = LinkState.Idle;
+        public bool IsConnected => _session != null && _session != _broken && _session.Socket.Connected;
+
+        /// <summary>True from the first successful connection on, also while the link is down.</summary>
+        public bool HasSlot => !string.IsNullOrEmpty(ConnectedSlot);
+
+        /// <summary>Why the last attempt failed. Null when there is nothing to report.</summary>
+        public string Problem { get; private set; }
         public string ConnectedHost { get; private set; } = string.Empty;
         public string ConnectedSlot { get; private set; } = string.Empty;
         public string SeedName { get; private set; } = string.Empty;
         public SlotConfig ActiveConfig { get; private set; } = new SlotConfig();
+        public Reach Reach { get; private set; }
+        internal Journal Journal { get; } = new Journal();
+
+        /// <summary>Changes whenever places, items, or hints do.</summary>
+        public int Version { get; private set; }
         public int CheckedCount => _checkedLocations.Count;
         public int TotalLocations => ActiveConfig.EnabledLocationIds.Count;
+        public int UnsentCount => _unsent.Count;
         public bool GoalSent => FileBasedPrefs.GetInt(GoalSentPrefKey, 0) > 0;
-
-        public bool IsLocationChecked(long locationId) => _checkedLocations.Contains(locationId);
-
-        public ShopOffer GetShopOffer(long locationId)
-        {
-            return _shopOffers.TryGetValue(locationId, out var offer) ? offer : null;
-        }
-
-        /// <summary>True once this slot was sent at least one copy of the named item.</summary>
-        public bool HasReceived(string itemName)
-        {
-            return _session != null && _session.Items.AllItemsReceived.Any(i =>
-                WorldRegistryData.ItemsById.TryGetValue(i.ItemId, out var entry) && entry.Name == itemName);
-        }
+        public IReadOnlyList<HeardHint> Hints => _hints;
+        public int HintPoints => _session?.RoomState?.HintPoints ?? 0;
+        public int HintCost => _session?.RoomState?.HintCost ?? 0;
 
         public ArchipelagoSessionManager(ItemDeliveryService delivery)
         {
             _delivery = delivery;
+            Reach = new Reach(ActiveConfig, ReceivedCount);
         }
 
-        public bool Connect(string host, int port, string slotName, string password)
+        public bool IsLocationChecked(long locationId) => _checkedLocations.Contains(locationId);
+
+        /// <summary>What is known to lie at a place, or null.</summary>
+        public ShopOffer GetShopOffer(long locationId) => _known.TryGetValue(locationId, out var offer) ? offer : null;
+
+        /// <summary>How many copies of the named item this slot was sent.</summary>
+        public int ReceivedCount(string itemName) => _received.TryGetValue(itemName, out int count) ? count : 0;
+
+        /// <summary>True once this slot was sent at least one copy of the named item.</summary>
+        public bool HasReceived(string itemName) => ReceivedCount(itemName) > 0;
+
+        /// <summary>The places of this world that take part, in registry order.</summary>
+        public IEnumerable<LocationRegistryEntry> Places =>
+            WorldRegistryData.LocationsById.Values.Where(entry => ActiveConfig.EnabledLocationIds.Contains(entry.Id));
+
+        // ---- connecting ---------------------------------------------------------------------------------------------
+
+        private static bool InCavern => GameManagerScript.IsGameRunning() && SceneManager.GetActiveScene().buildIndex >= 3;
+
+        /// <summary>Starts listening to a room. The outcome shows in <see cref="State"/> and <see cref="Problem"/>.</summary>
+        public void Connect(string host, int port, string slotName, string password)
         {
-            string address = $"{host}:{port}";
-            bool inCavern = GameManagerScript.IsGameRunning() && SceneManager.GetActiveScene().buildIndex >= 3;
-            if (inCavern && (ConnectedHost != address || ConnectedSlot != slotName))
-            {
-                StatusMessage = Lines.NeverKnock;
-                return false;
-            }
-
             Disconnect();
-            try
-            {
-                StatusMessage = $"Connecting to {host}:{port}...";
-                var session = ArchipelagoSessionFactory.CreateSession(host, port);
-                session.Socket.ErrorReceived += (error, message) =>
-                    Plugin.Log.LogWarning($"Archipelago socket: {message} {error}");
-                var result = session.TryConnectAndLogin(
-                    GameName,
-                    slotName,
-                    ItemsHandlingFlags.AllItems,
-                    new Version(0, 6, 8),
-                    null,
-                    null,
-                    string.IsNullOrEmpty(password) ? null : password,
-                    true
-                );
-
-                if (!result.Successful)
-                {
-                    var failure = (LoginFailure)result;
-                    StatusMessage = "Login failed: " + string.Join("; ", failure.Errors);
-                    Plugin.Log.LogError(StatusMessage);
-                    _ = session.Socket.DisconnectAsync();
-                    return false;
-                }
-
-                var success = (LoginSuccessful)result;
-                string seed = session.RoomState?.Seed ?? "default";
-                if (inCavern && SeedName != seed)
-                {
-                    StatusMessage = Lines.NeverKnock;
-                    _ = session.Socket.DisconnectAsync();
-                    return false;
-                }
-
-                _session = session;
-                ConnectedHost = address;
-                ConnectedSlot = slotName;
-                SeedName = seed;
-                ActiveConfig = SlotConfig.FromSlotData(success.SlotData);
-
-                // Isolate save folder per seed + slot before touching FileBasedPrefs
-                Plugin.ActivateSlotSaveIsolation(SeedName, slotName);
-
-                // Sync already-checked locations from server
-                _checkedLocations.Clear();
-                foreach (var locId in session.Locations.AllLocationsChecked)
-                {
-                    _checkedLocations.Add(locId);
-                }
-
-                _shopOffers.Clear();
-
-                // Subscribe to incoming items
-                session.Items.ItemReceived += OnItemReceived;
-                session.MessageLog.OnMessageReceived += message => OnServerMessage(session, message);
-                session.Socket.SocketClosed += reason =>
-                {
-                    _mainThreadQueue.Enqueue(() =>
-                    {
-                        if (_session != session)
-                        {
-                            return;
-                        }
-                        StatusMessage = $"Disconnected ({reason})";
-                        _delivery.Note(StatusMessage);
-                        FrameHud.Say(Lines.MultiworldName, Lines.MultiworldAsleep, "icons/worlds_dim.png");
-                    });
-                };
-
-                // Configure DeathLink if enabled in YAML
-                if (ActiveConfig.DeathLink)
-                {
-                    _deathLinkService = session.CreateDeathLinkService();
-                    _deathLinkService.EnableDeathLink();
-                    _deathLinkService.OnDeathLinkReceived += dl =>
-                    {
-                        _mainThreadQueue.Enqueue(() =>
-                        {
-                            if (_session == session && IsConnected)
-                            {
-                                _pendingDeathLink = dl;
-                            }
-                        });
-                    };
-                }
-
-                _initialSyncPending = true;
-                _initialCountdownPending = true;
-                SyncSlotWhenWritable();
-                if (ActiveConfig.AutoHints)
-                {
-                    ScoutShopLocationsAsync();
-                }
-
-                StatusMessage = $"Connected ({slotName} @ {host}:{port})";
-                Plugin.Log.LogInfo(StatusMessage);
-                FrameHud.Say(Lines.MultiworldName, $"{Lines.MultiworldAwake} {Lines.Goal(ActiveConfig.Goal)}", "icons/ink_worlds.png");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = $"Connection error: {ex.Message}";
-                Plugin.Log.LogError(ex);
-                return false;
-            }
+            _target = new Target { Host = host, Port = port, Slot = slotName, Password = string.IsNullOrEmpty(password) ? null : password };
+            _retries = 0;
+            BeginLogin();
         }
 
+        /// <summary>Stops listening until <see cref="Connect"/> is called again.</summary>
         public void Disconnect()
         {
+            _target = null;
+            Problem = null;
+            DropSession();
+            State = LinkState.Idle;
+        }
+
+        private void DropSession()
+        {
+            // Logins still under way belong to an older attempt from here on.
+            _attempt++;
+            _crossing = null;
             _initialSyncPending = false;
-            _initialCountdownPending = false;
             _pendingDeathLink = null;
-            if (_session != null)
+            _scouts.Clear();
+            _scouting = null;
+            _deathLinkService = null;
+            var session = _session;
+            _session = null;
+            if (session != null)
+            {
+                Close(session);
+            }
+            Version++;
+        }
+
+        private void Close(ArchipelagoSession session)
+        {
+            Task.Run(async () =>
             {
                 try
                 {
-                    _session.Items.ItemReceived -= OnItemReceived;
-                    _session.Socket.DisconnectAsync();
+                    if (session != _broken)
+                    {
+                        // A goodbye that nobody answers must not keep the old connection around.
+                        await Task.WhenAny(session.Socket.DisconnectAsync(), Task.Delay(3000));
+                    }
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogWarning($"Error disconnecting session: {ex.Message}");
+                    Plugin.Log.LogDebug($"Closing the socket: {ex.Message}");
                 }
-                _session = null;
-                _deathLinkService = null;
-            }
-            StatusMessage = "Disconnected";
+                Abort(session);
+                // The library's sender sleeps until it has something to send. Wake it so that it notices and ends.
+                _ = session.Socket.SendPacketAsync(new SyncPacket());
+            });
         }
 
-        public void PumpMainThread()
+        /// <summary>Ends the library's network loops, which otherwise keep reading from a dead socket.</summary>
+        private static void Abort(ArchipelagoSession session)
         {
-            // The game suppresses writes during loading and scripted sequences.
-            if (FileBasedPrefs.BlockNewSaves)
+            try
+            {
+                (RawSocketField?.GetValue(session.Socket) as WebSocket)?.Abort();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogDebug($"Aborting the socket: {ex.Message}");
+            }
+        }
+
+        private void OnSocketError(ArchipelagoSession session, Exception error, string message)
+        {
+            if (session == _broken)
             {
                 return;
             }
+            Plugin.Log.LogWarning($"Archipelago socket: {message}");
+            if (error is WebSocketException || error?.GetBaseException() is SocketException || error?.GetBaseException() is IOException)
+            {
+                _broken = session;
+                Abort(session);
+            }
+        }
 
+        private void BeginLogin()
+        {
+            State = LinkState.Connecting;
+            int attempt = ++_attempt;
+            var target = _target;
+            Plugin.Log.LogInfo($"Connecting to {target.Address}...");
+            Task.Run(() =>
+            {
+                ArchipelagoSession session = null;
+                LoginResult result;
+                try
+                {
+                    session = ArchipelagoSessionFactory.CreateSession(target.Host, target.Port);
+                    Subscribe(session);
+                    result = session.TryConnectAndLogin(GameName, target.Slot, ItemsHandlingFlags.AllItems,
+                        new Version(0, 6, 8), null, null, target.Password, true);
+                }
+                catch (Exception ex)
+                {
+                    result = new LoginFailure(ex.GetBaseException().Message);
+                }
+                _arrivals.Enqueue(() => FinishLogin(attempt, target, session, result));
+            });
+        }
+
+        /// <summary>
+        /// Listens before logging in, so nothing said in between is missed. All of it is handled on the main thread, and
+        /// dropped when another session has taken over.
+        /// </summary>
+        private void Subscribe(ArchipelagoSession session)
+        {
+            session.Socket.ErrorReceived += (error, message) => OnSocketError(session, error, message);
+            session.Items.ItemReceived += _ => Arrive(session, () => _itemsWaiting = true);
+            session.MessageLog.OnMessageReceived += message => Arrive(session, () => OnServerMessage(message));
+            session.Socket.PacketReceived += packet =>
+            {
+                if (packet is RoomUpdatePacket update)
+                {
+                    Arrive(session, () => OnRoomUpdate(update));
+                }
+            };
+        }
+
+        private void Arrive(ArchipelagoSession session, Action action)
+        {
+            _arrivals.Enqueue(() =>
+            {
+                if (_session == session)
+                {
+                    action();
+                }
+            });
+        }
+
+        private void FinishLogin(int attempt, Target target, ArchipelagoSession session, LoginResult result)
+        {
+            if (attempt != _attempt)
+            {
+                if (session != null)
+                {
+                    Close(session);
+                }
+                return;
+            }
+
+            if (result is LoginFailure failure)
+            {
+                Plugin.Log.LogWarning("Login failed: " + string.Join("; ", failure.Errors));
+                if (session != null)
+                {
+                    Close(session);
+                }
+                bool refused = failure.ErrorCodes.Length > 0;
+                Problem = refused ? Lines.Refused(failure.ErrorCodes[0], target.Slot) : Lines.NoAnswer(target.Address);
+                if (!refused && _retries > 0)
+                {
+                    ScheduleRetry();
+                }
+                else
+                {
+                    State = LinkState.Idle;
+                }
+                return;
+            }
+
+            string seed = session.RoomState?.Seed ?? "default";
+            // A room may come back on another port, so the address alone does not make it a different world.
+            bool resumed = SeedName == seed && ConnectedSlot == target.Slot;
+            if (InCavern && !resumed)
+            {
+                if (!Plugin.IsolateSavesConfig.Value)
+                {
+                    // Both worlds would write into the same save.
+                    Close(session);
+                    Problem = Lines.NeverKnock;
+                    State = LinkState.Idle;
+                    return;
+                }
+                _crossing = new Crossing { Attempt = attempt, Land = () => EnterRoom(target, session, seed, (LoginSuccessful)result, false) };
+                return;
+            }
+            EnterRoom(target, session, seed, (LoginSuccessful)result, resumed);
+            if (!InCavern && !resumed && Plugin.IsolateSavesConfig.Value && FileBasedPrefs.GetInt(BegunPrefKey) == 1)
+            {
+                // The title on screen belongs to an empty save and would begin this one anew. Go straight back into it.
+                _crossing = new Crossing { Attempt = attempt, Land = () => { } };
+            }
+        }
+
+        // Written by the game itself when a new game begins.
+        private const string BegunPrefKey = "FIRSTFIRSTGAMESTART";
+
+        /// <summary>
+        /// The game never offers its title screen again once a save has begun, so a room joined from inside the caves leads
+        /// through the first scene, which starts over from whichever save is active.
+        /// </summary>
+        private sealed class Crossing
+        {
+            public int Attempt;
+            public Action Land;
+            public int Tries;
+            public float NextTry;
+        }
+
+        private void PumpCrossing()
+        {
+            if (_crossing == null || Time.unscaledTime < _crossing.NextTry)
+            {
+                return;
+            }
+            if (_crossing.Tries++ >= 10)
+            {
+                Disconnect();
+                Problem = Lines.CannotLeave;
+                return;
+            }
+            // Refused by the game while a door is opening or a scene is loading, so ask again.
+            _crossing.NextTry = Time.unscaledTime + 2f;
+            var game = UnityEngine.Object.FindObjectOfType<GameManagerScript>();
+            if (game != null)
+            {
+                if (InCavern)
+                {
+                    TMan.SaveValues();
+                    FileBasedPrefs.ManualySave();
+                }
+                game.RestartGameFromPause();
+            }
+        }
+
+        /// <summary>
+        /// Swaps the save between two worlds: the old caves have written everything by now, and the game has not read
+        /// anything for the new ones yet.
+        /// </summary>
+        internal void OnGameStartsOver()
+        {
+            var crossing = _crossing;
+            if (crossing == null || crossing.Tries == 0)
+            {
+                return;
+            }
+            _crossing = null;
+            if (crossing.Attempt == _attempt)
+            {
+                crossing.Land();
+            }
+        }
+
+        private void EnterRoom(Target target, ArchipelagoSession session, string seed, LoginSuccessful login, bool resumed)
+        {
+            if (!resumed)
+            {
+                _known.Clear();
+                _unsent.Clear();
+                _hints = new List<HeardHint>();
+                Journal.Clear();
+                _delivery.ForgetSlot();
+            }
+            bool returned = _retries > 0;
+            _retries = 0;
+            _session = session;
+            _connectedAt = Time.unscaledTime;
+            Problem = null;
+            State = LinkState.Connected;
+            ConnectedHost = target.Address;
+            ConnectedSlot = target.Slot;
+            SeedName = seed;
+            ActiveConfig = SlotConfig.FromSlotData(login.SlotData);
+            Reach = new Reach(ActiveConfig, ReceivedCount);
+
+            // Isolate the save folder per seed and slot before touching FileBasedPrefs.
+            Plugin.ActivateSlotSaveIsolation(SeedName, target.Slot);
+
+            CatchUpOnPlaces();
+            if (GoalSent)
+            {
+                SendGoalStatus();
+            }
+            if (ActiveConfig.DeathLink)
+            {
+                _deathLinkService = session.CreateDeathLinkService();
+                _deathLinkService.OnDeathLinkReceived += link => Arrive(session, () => _pendingDeathLink = link);
+            }
+            var deathLink = _deathLinkService;
+            Task.Run(() =>
+            {
+                try
+                {
+                    // Both of these may wait for the network.
+                    deathLink?.EnableDeathLink();
+                    session.Hints.TrackHints(hints =>
+                    {
+                        if (hints != null)
+                        {
+                            var heard = hints.Select(hint => Describe(session, hint)).ToList();
+                            Arrive(session, () => OnHints(heard));
+                        }
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"Could not follow the room: {ex.GetBaseException().Message}");
+                }
+            });
+
+            _itemsWaiting = true;
+            _initialSyncPending = true;
+            _initialCountdownPending = true;
+            CountReceived();
             SyncSlotWhenWritable();
-            ApplyInitialCountdownIfReady();
-            while (_mainThreadQueue.TryDequeue(out var action))
+            if (ActiveConfig.AutoHints)
+            {
+                ScoutShopLocationsAsync();
+            }
+            // Only places that were already emptied, so nothing is given away.
+            Scout(session.Locations.AllLocationsChecked.Where(id => !_known.ContainsKey(id)).ToArray(), null);
+
+            Plugin.Log.LogInfo($"Connected ({target.Slot} @ {target.Address})");
+            FrameHud.Say(Lines.MultiworldName, returned ? Lines.MultiworldBack : $"{Lines.MultiworldAwake} {Lines.Goal(ActiveConfig.Goal)}",
+                "icons/ink_worlds.png");
+            Version++;
+        }
+
+        private void WatchLink()
+        {
+            if (State == LinkState.Connected && !IsConnected)
+            {
+                Plugin.Log.LogWarning("The connection was lost.");
+                DropSession();
+                Journal.Add(JournalKind.Traffic, true, Lines.MultiworldLost);
+                FrameHud.Say(Lines.MultiworldName, Lines.MultiworldLost, "icons/worlds_dim.png");
+                ScheduleRetry();
+            }
+            else if (State == LinkState.Waiting && Time.unscaledTime >= _retryAt)
+            {
+                BeginLogin();
+            }
+        }
+
+        private void ScheduleRetry()
+        {
+            _retryAt = Time.unscaledTime + RetryDelays[Math.Min(_retries, RetryDelays.Length - 1)];
+            _retries++;
+            State = LinkState.Waiting;
+        }
+
+        // ---- every frame --------------------------------------------------------------------------------------------
+
+        public void PumpMainThread()
+        {
+            while (_arrivals.TryDequeue(out var action))
             {
                 try
                 {
@@ -241,112 +543,204 @@ namespace TheLongingDecrypted.Archipelago
                     Plugin.Log.LogError($"Main-thread AP callback error: {ex}");
                 }
             }
+            WatchLink();
+            PumpCrossing();
+            PumpScouts();
 
-            ApplyPendingDeathLink();
-            if (IsConnected && !GoalSent)
-            {
-                CheckPassiveGoalCompletion();
-            }
-        }
-
-        public bool IsLocationShuffled(long locationId)
-        {
-            return IsConnected && ActiveConfig.EnabledLocationIds.Contains(locationId);
-        }
-
-        public bool ReportLocationByUid(string gameUid)
-        {
-            if (string.IsNullOrEmpty(gameUid))
-            {
-                return false;
-            }
-            if (!WorldRegistryData.LocationsByUid.TryGetValue(gameUid, out var entry))
-            {
-                return false;
-            }
-            return ReportLocation(entry.Id, entry.Name);
-        }
-
-        public bool ReportLocation(long locationId, string displayName = null)
-        {
-            if (!IsConnected || !ActiveConfig.EnabledLocationIds.Contains(locationId))
-            {
-                return false;
-            }
-
-            if (_checkedLocations.Add(locationId))
-            {
-                _session.Locations.CompleteLocationChecksAsync(locationId);
-                var label = displayName ?? (WorldRegistryData.LocationsById.TryGetValue(locationId, out var e) ? e.Name : locationId.ToString());
-                Plugin.Log.LogInfo($"Checked {label}");
-            }
-            return true;
-        }
-
-        public void NotifyEndingReached(string endingType)
-        {
-            if (!IsConnected || GoalSent)
+            // The game suppresses writes during loading and scripted sequences.
+            if (FileBasedPrefs.BlockNewSaves || !HasSlot)
             {
                 return;
             }
 
-            var goal = ActiveConfig.Goal;
-            bool match =
-                goal == "any_ending"
-                || (goal == "wake_the_king" && endingType == "wake_the_king")
-                || (goal == "escape_surface" && endingType == "escape_surface")
-                || (goal == "secret_ending" && endingType == "secret_ending");
-
-            if (match)
+            SyncSlotWhenWritable();
+            ApplyInitialCountdownIfReady();
+            if (_itemsWaiting && IsConnected && !_initialSyncPending)
             {
-                SendGoalCompletion($"Goal achieved ({endingType})!");
+                DrainReceivedItems(replaySilent: false);
+            }
+            if (!_initialCountdownPending)
+            {
+                _delivery.SpendBankedTime();
+            }
+            if (_saveWanted)
+            {
+                _saveWanted = false;
+                FileBasedPrefs.ManualySave();
+            }
+            ApplyPendingDeathLink();
+            CheckPassiveGoalCompletion();
+        }
+
+        // ---- places -------------------------------------------------------------------------------------------------
+
+        /// <summary>Whether a place belongs to the multiworld. Stays true while the link is down.</summary>
+        public bool IsLocationShuffled(long locationId)
+        {
+            return HasSlot && ActiveConfig.EnabledLocationIds.Contains(locationId);
+        }
+
+        public bool ReportLocationByUid(string gameUid)
+        {
+            return !string.IsNullOrEmpty(gameUid)
+                && WorldRegistryData.LocationsByUid.TryGetValue(gameUid, out var entry)
+                && ReportLocation(entry.Id, entry.Name);
+        }
+
+        /// <summary>Marks a place as emptied. Without a link it is remembered and sent later.</summary>
+        public bool ReportLocation(long locationId, string displayName = null)
+        {
+            if (!IsLocationShuffled(locationId))
+            {
+                return false;
+            }
+            if (!_checkedLocations.Add(locationId))
+            {
+                return true;
+            }
+
+            _unsent.Add(locationId);
+            StoreUnsent();
+            Version++;
+            string label = displayName ?? (WorldRegistryData.LocationsById.TryGetValue(locationId, out var e) ? e.Name : locationId.ToString());
+            Plugin.Log.LogInfo($"Checked {label}");
+            if (IsConnected)
+            {
+                _session.Locations.CompleteLocationChecksAsync(locationId);
+            }
+            else
+            {
+                Journal.Add(JournalKind.Item, true, Journal.Paint(label, Journal.PlaceColor) + ". " + Lines.KeptForLater);
+                FrameHud.Say(label, Lines.KeptForLater, "icons/ink_bundle.png");
+            }
+            return true;
+        }
+
+        /// <summary>Marks the seed and slot the unsent places belong to, for players who share one save between rooms.</summary>
+        private string UnsentPrefix => $"{SeedName}/{ConnectedSlot}:";
+
+        private void CatchUpOnPlaces()
+        {
+            string stored = FileBasedPrefs.GetString(UnsentPrefKey, string.Empty);
+            if (stored.StartsWith(UnsentPrefix, StringComparison.Ordinal))
+            {
+                foreach (string part in stored.Substring(UnsentPrefix.Length).Split(','))
+                {
+                    if (long.TryParse(part, out long id) && ActiveConfig.EnabledLocationIds.Contains(id))
+                    {
+                        _unsent.Add(id);
+                    }
+                }
+            }
+            _checkedLocations.Clear();
+            _checkedLocations.UnionWith(_session.Locations.AllLocationsChecked);
+            _unsent.ExceptWith(_checkedLocations);
+            _checkedLocations.UnionWith(_unsent);
+            StoreUnsent();
+            if (_unsent.Count > 0)
+            {
+                Plugin.Log.LogInfo($"Sending {_unsent.Count} checks made while disconnected.");
+                _session.Locations.CompleteLocationChecksAsync(_unsent.ToArray());
+            }
+        }
+
+        private void StoreUnsent()
+        {
+            string line = _unsent.Count == 0
+                ? string.Empty
+                : UnsentPrefix + string.Join(",", _unsent.Select(id => id.ToString()).ToArray());
+            if (FileBasedPrefs.GetString(UnsentPrefKey, string.Empty) != line)
+            {
+                FileBasedPrefs.SetString(UnsentPrefKey, line);
+                _saveWanted = true;
+            }
+        }
+
+        private void OnRoomUpdate(RoomUpdatePacket update)
+        {
+            if (update.CheckedLocations != null)
+            {
+                _checkedLocations.UnionWith(update.CheckedLocations);
+                _unsent.ExceptWith(update.CheckedLocations);
+                StoreUnsent();
+            }
+            Version++;
+        }
+
+        // ---- goal ---------------------------------------------------------------------------------------------------
+
+        public void NotifyEndingReached(string endingType)
+        {
+            if (!HasSlot || GoalSent)
+            {
+                return;
+            }
+            if (ActiveConfig.Goal == "any_ending" || ActiveConfig.Goal == endingType)
+            {
+                CompleteGoal($"Goal achieved ({endingType})!");
+            }
+        }
+
+        /// <summary>A hunt that asks for nothing still wants the library and the mines to be seen.</summary>
+        public void NoteScene(string scene)
+        {
+            if (!HasSlot || ActiveConfig.Goal != "crystal_book_hunt")
+            {
+                return;
+            }
+            string key = scene == "library" ? BeenInLibraryPrefKey
+                : scene.StartsWith("mine_", StringComparison.Ordinal) ? BeenInMinesPrefKey : null;
+            if (key != null && FileBasedPrefs.GetInt(key, 0) == 0)
+            {
+                FileBasedPrefs.SetInt(key, 1);
+                _saveWanted = true;
+            }
+        }
+
+        private void CheckPassiveGoalCompletion()
+        {
+            if (ActiveConfig.Goal != "crystal_book_hunt" || GoalSent
+                || _delivery.ReceivedCrystals < ActiveConfig.RequiredCrystals || _delivery.ReceivedBooks < ActiveConfig.RequiredBooks)
+            {
+                return;
+            }
+            if (ActiveConfig.RequiredCrystals == 0 && ActiveConfig.RequiredBooks == 0
+                && (FileBasedPrefs.GetInt(BeenInLibraryPrefKey, 0) == 0 || FileBasedPrefs.GetInt(BeenInMinesPrefKey, 0) == 0
+                    || Reach.MissingForGoal(ActiveConfig.Goal).Count > 0))
+            {
+                return;
+            }
+            CompleteGoal("Crystal & Book Hunt complete!");
+        }
+
+        private void CompleteGoal(string reason)
+        {
+            // Remembered first: without a link the server is told on the next connection.
+            FileBasedPrefs.SetInt(GoalSentPrefKey, 1);
+            _saveWanted = true;
+            SendGoalStatus();
+            _delivery.Note(reason);
+            FrameHud.Say(Lines.GoalReachedName, Lines.GoalReached, "ink:icons_0035");
+            Version++;
+        }
+
+        private void SendGoalStatus()
+        {
+            if (IsConnected)
+            {
+                _session.Socket.SendPacketAsync(new StatusUpdatePacket { Status = ArchipelagoClientState.ClientGoal });
             }
         }
 
         public void SendDeathLink(string cause)
         {
-            if (!IsConnected || _deathLinkService == null || !ActiveConfig.DeathLink)
+            if (IsConnected && _deathLinkService != null)
             {
-                return;
-            }
-            _deathLinkService.SendDeathLink(new DeathLink(ConnectedSlot, cause));
-        }
-
-        private void CheckPassiveGoalCompletion()
-        {
-            if (ActiveConfig.Goal == "crystal_book_hunt")
-            {
-                if (_delivery.ReceivedCrystals >= ActiveConfig.RequiredCrystals
-                    && _delivery.ReceivedBooks >= ActiveConfig.RequiredBooks)
-                {
-                    SendGoalCompletion("Crystal & Book Hunt complete!");
-                }
+                _deathLinkService.SendDeathLink(new DeathLink(ConnectedSlot, cause));
             }
         }
 
-        private void SendGoalCompletion(string reason)
-        {
-            if (!IsConnected || GoalSent)
-            {
-                return;
-            }
-            _session.SetGoalAchieved();
-            FileBasedPrefs.SetInt(GoalSentPrefKey, 1);
-            FileBasedPrefs.ManualySave();
-            _delivery.Note(reason);
-            FrameHud.Say(Lines.GoalReachedName, Lines.GoalReached, "ink:icons_0035");
-        }
-
-        private void OnItemReceived(IReceivedItemsHelper helper)
-        {
-            _mainThreadQueue.Enqueue(() =>
-            {
-                if (_session?.Items == helper && IsConnected)
-                {
-                    DrainReceivedItems(helper, replaySilent: false);
-                }
-            });
-        }
+        // ---- items --------------------------------------------------------------------------------------------------
 
         private void SyncSlotWhenWritable()
         {
@@ -357,29 +751,56 @@ namespace TheLongingDecrypted.Archipelago
 
             SaveIsolationPatches.EnsureSlotSaveExists();
             ApplyInitialCountdownIfReady();
-            DrainReceivedItems(_session.Items, replaySilent: true);
+            DrainReceivedItems(replaySilent: true);
             _initialSyncPending = false;
             _delivery.AnnounceQuietArrivals();
         }
 
-        private void DrainReceivedItems(IReceivedItemsHelper helper, bool replaySilent)
+        private void CountReceived()
         {
-            int appliedIndex = FileBasedPrefs.GetInt(ReceivedIndexPrefKey, 0);
-            var allItems = helper.AllItemsReceived;
-            while (appliedIndex < allItems.Count)
+            _received.Clear();
+            foreach (var info in _session.Items.AllItemsReceived)
             {
-                var info = allItems[appliedIndex];
-                bool fromMyself = info.Player != null && info.Player.Slot == _session.ConnectionInfo.Slot;
-                _delivery.DeliverItem(info.ItemId, info.Player?.Alias, replaySilent, fromMyself);
-                appliedIndex++;
-                FileBasedPrefs.SetInt(ReceivedIndexPrefKey, appliedIndex);
-                FileBasedPrefs.ManualySave();
+                if (WorldRegistryData.ItemsById.TryGetValue(info.ItemId, out var entry))
+                {
+                    _received[entry.Name] = ReceivedCount(entry.Name) + 1;
+                }
             }
+            Version++;
+        }
+
+        private void DrainReceivedItems(bool replaySilent)
+        {
+            _itemsWaiting = false;
+            CountReceived();
+            var items = _session.Items.AllItemsReceived;
+            int applied = FileBasedPrefs.GetInt(ReceivedIndexPrefKey, 0);
+            if (applied >= items.Count)
+            {
+                return;
+            }
+            for (; applied < items.Count; applied++)
+            {
+                var info = items[applied];
+                bool fromMyself = info.Player != null && info.Player.Slot == _session.ConnectionInfo.Slot;
+                try
+                {
+                    _delivery.DeliverItem(info.ItemId, info.Player?.Alias, replaySilent, fromMyself);
+                }
+                catch (Exception ex)
+                {
+                    // One broken item must not hold back or repeat the others.
+                    Plugin.Log.LogError($"Could not hand over item {info.ItemId}: {ex}");
+                }
+            }
+            // Items and index only reach the disk together, so one write covers them all.
+            FileBasedPrefs.SetInt(ReceivedIndexPrefKey, applied);
+            FileBasedPrefs.ManualySave();
         }
 
         private void ApplyInitialCountdownIfReady()
         {
-            if (!_initialCountdownPending || !IsConnected || FileBasedPrefs.BlockNewSaves)
+            if (!_initialCountdownPending || !HasSlot || FileBasedPrefs.BlockNewSaves)
             {
                 return;
             }
@@ -439,58 +860,190 @@ namespace TheLongingDecrypted.Archipelago
             game.LoadNewScene(4);
         }
 
-        /// <summary>Tells the Shade what became of something it just found for somebody else.</summary>
-        private void OnServerMessage(ArchipelagoSession session, LogMessage message)
+        // ---- voices -------------------------------------------------------------------------------------------------
+
+        /// <summary>Says something to everybody in the room. Lines starting with "!" are commands for the server.</summary>
+        public bool Say(string text)
         {
-            if (message is HintItemSendLogMessage || !(message is ItemSendLogMessage sent)
-                || !sent.IsSenderTheActivePlayer || sent.IsReceiverTheActivePlayer)
+            text = text?.Trim();
+            if (string.IsNullOrEmpty(text) || !IsConnected)
+            {
+                return false;
+            }
+            _session.Socket.SendPacketAsync(new SayPacket { Text = text });
+            return true;
+        }
+
+        private void OnServerMessage(LogMessage message)
+        {
+            string line = Journal.Describe(message);
+            switch (message)
+            {
+                case HintItemSendLogMessage hint:
+                    bool mine = hint.IsReceiverTheActivePlayer || hint.IsSenderTheActivePlayer;
+                    Journal.Add(JournalKind.Talk, mine, line);
+                    // The server repeats old hints on every connection.
+                    if (mine && !hint.IsFound && Time.unscaledTime - _connectedAt > 5f)
+                    {
+                        string place = hint.Item.LocationDisplayName;
+                        FrameHud.Say(hint.Item.ItemDisplayName,
+                            !hint.IsReceiverTheActivePlayer ? Lines.HintForOther(place, hint.Receiver.Alias)
+                            : hint.IsSenderTheActivePlayer ? Lines.HintHere(place)
+                            : Lines.HintAfar(place, hint.Sender.Alias),
+                            "icons/ink_places.png", NoticeKind.Hint);
+                    }
+                    break;
+                case ItemSendLogMessage sent:
+                    Journal.Add(JournalKind.Item, sent.IsReceiverTheActivePlayer || sent.IsSenderTheActivePlayer, line);
+                    if (sent.IsSenderTheActivePlayer && !(message is ItemCheatLogMessage))
+                    {
+                        string item = sent.Item.ItemDisplayName;
+                        _known[sent.Item.LocationId] = new ShopOffer(item, sent.Receiver.Alias, sent.IsReceiverTheActivePlayer, sent.Item.ItemId);
+                        Version++;
+                        if (!sent.IsReceiverTheActivePlayer)
+                        {
+                            _delivery.Note($"I sent {item} to {sent.Receiver.Alias}.");
+                            FrameHud.Say(item, Lines.SentAway(sent.Receiver.Alias), "icons/ink_bundle.png", NoticeKind.Item);
+                        }
+                    }
+                    break;
+                case ChatLogMessage chat:
+                    bool own = chat.IsActivePlayer;
+                    // Commands for the server are nobody else's business.
+                    bool command = chat.Message.StartsWith("!", StringComparison.Ordinal);
+                    Journal.Add(JournalKind.Talk, true, line, unread: !own && !command);
+                    if (!own && !command)
+                    {
+                        FrameHud.Say(chat.Player.Alias, chat.Message, "ink:icons_0031", NoticeKind.Chat);
+                    }
+                    break;
+                case ServerChatLogMessage server:
+                    Journal.Add(JournalKind.Talk, true, line, unread: true);
+                    FrameHud.Say(Lines.ServerName, server.Message, "ink:icons_0031", NoticeKind.Chat);
+                    break;
+                case GoalLogMessage goal:
+                    Journal.Add(JournalKind.Talk, true, line);
+                    if (!goal.IsActivePlayer)
+                    {
+                        FrameHud.Say(goal.Player.Alias, Lines.OtherGoal, "ink:icons_0035", NoticeKind.Chat);
+                    }
+                    break;
+                case CountdownLogMessage countdown:
+                    Journal.Add(JournalKind.Talk, true, line);
+                    if (countdown.RemainingSeconds % 5 == 0)
+                    {
+                        FrameHud.Say(Lines.ServerName, Lines.Countdown(countdown.RemainingSeconds), "ink:icons_0023", NoticeKind.Chat);
+                    }
+                    break;
+                case JoinLogMessage _:
+                case LeaveLogMessage _:
+                case TutorialLogMessage _:
+                    Journal.Add(JournalKind.Traffic, false, line);
+                    break;
+                case TagsChangedLogMessage _:
+                    // Comes with every connection and says nothing a player needs.
+                    break;
+                default:
+                    // Command answers, releases, and collections.
+                    Journal.Add(JournalKind.Talk, true, line);
+                    break;
+            }
+        }
+
+        // ---- hints --------------------------------------------------------------------------------------------------
+
+        private static HeardHint Describe(ArchipelagoSession session, Hint hint)
+        {
+            var finder = session.Players.GetPlayerInfo(hint.FindingPlayer);
+            var owner = session.Players.GetPlayerInfo(hint.ReceivingPlayer);
+            int me = session.ConnectionInfo.Slot;
+            return new HeardHint
+            {
+                Item = session.Items.GetItemName(hint.ItemId, owner?.Game) ?? $"Item: {hint.ItemId}",
+                Place = session.Locations.GetLocationNameFromId(hint.LocationId, finder?.Game) ?? $"Location: {hint.LocationId}",
+                Finder = finder?.Alias ?? Lines.Somebody,
+                Owner = owner?.Alias ?? Lines.Somebody,
+                Entrance = hint.Entrance,
+                PlaceId = hint.LocationId,
+                ItemId = hint.ItemId,
+                Flags = hint.ItemFlags,
+                ForMe = hint.ReceivingPlayer == me,
+                InMyWorld = hint.FindingPlayer == me,
+                Found = hint.Found,
+            };
+        }
+
+        private void OnHints(List<HeardHint> hints)
+        {
+            _hints = hints;
+            foreach (var hint in hints)
+            {
+                if (hint.InMyWorld)
+                {
+                    _known[hint.PlaceId] = new ShopOffer(hint.Item, hint.Owner, hint.ForMe, hint.ItemId);
+                }
+            }
+            Version++;
+        }
+
+        /// <summary>Asks the server where an item of this world lies. Costs hint points.</summary>
+        public bool AskForItem(string itemName) => Say("!hint " + itemName);
+
+        /// <summary>Asks the server what lies at a place of this world. Costs hint points.</summary>
+        public bool AskAboutPlace(string placeName) => Say("!hint_location " + placeName);
+
+        // ---- scouting -----------------------------------------------------------------------------------------------
+
+        /// <summary>The library only follows one question at a time, so they are asked one after another.</summary>
+        private void Scout(long[] ids, Action heard)
+        {
+            if (ids.Length > 0)
+            {
+                _scouts.Enqueue(new ScoutRequest { Ids = ids, Heard = heard });
+            }
+        }
+
+        private void PumpScouts()
+        {
+            if (_scouting != null && Time.unscaledTime > _scouting.Deadline)
+            {
+                Plugin.Log.LogWarning("The server did not answer a scout request.");
+                _scouting = null;
+            }
+            if (_scouting != null || _scouts.Count == 0 || !IsConnected)
             {
                 return;
             }
-            string item = sent.Item.ItemDisplayName ?? sent.Item.ItemName;
-            string owner = sent.Receiver.Alias;
-            _mainThreadQueue.Enqueue(() =>
+
+            var session = _session;
+            var request = _scouting = _scouts.Dequeue();
+            request.Deadline = Time.unscaledTime + ScoutPatience;
+            session.Locations.ScoutLocationsAsync(request.Ids).ContinueWith(task => Arrive(session, () =>
             {
-                if (_session == session)
+                if (_scouting != request)
                 {
-                    _delivery.Note($"I sent {item} to {owner}.");
-                    FrameHud.Say(item, Lines.SentAway(owner), "icons/ink_bundle.png");
+                    return;
                 }
-            });
+                _scouting = null;
+                if (task.IsFaulted || task.IsCanceled || task.Result == null)
+                {
+                    Plugin.Log.LogWarning($"Scouting failed: {task.Exception?.GetBaseException().Message}");
+                    return;
+                }
+                foreach (var found in task.Result)
+                {
+                    _known[found.Key] = Describe(session, found.Value);
+                }
+                Version++;
+                request.Heard?.Invoke();
+            }));
         }
 
         public void ScoutShopLocationsAsync()
         {
-            if (!IsConnected)
+            if (IsConnected)
             {
-                return;
-            }
-            var session = _session;
-            var shopIds = WorldRegistryData.LocationsById.Values
-                .Where(e => e.Pool == "shop" && ActiveConfig.EnabledLocationIds.Contains(e.Id))
-                .Select(e => e.Id)
-                .ToArray();
-            if (shopIds.Length == 0)
-            {
-                return;
-            }
-            try
-            {
-                session.Locations.ScoutLocationsAsync(shopIds).ContinueWith(task =>
-                {
-                    if (task.IsFaulted || task.IsCanceled || task.Result == null)
-                    {
-                        return;
-                    }
-                    foreach (var found in task.Result)
-                    {
-                        _shopOffers[found.Key] = Describe(session, found.Value);
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning($"Shop scouting failed: {ex.Message}");
+                Scout(Places.Where(entry => entry.Pool == "shop" && !_known.ContainsKey(entry.Id)).Select(entry => entry.Id).ToArray(), null);
             }
         }
 
@@ -524,32 +1077,26 @@ namespace TheLongingDecrypted.Archipelago
             {
                 return Lines.ConchNothingLeft;
             }
-            var session = _session;
+            // Prefer places nothing is known about yet.
+            var unknown = unheard.Where(id => !_known.ContainsKey(id)).ToList();
+            if (unknown.Count > 0)
+            {
+                unheard = unknown;
+            }
             long target = unheard[UnityEngine.Random.Range(0, unheard.Count)];
             string place = WorldRegistryData.LocationsById.TryGetValue(target, out var entry) ? entry.Name : target.ToString();
-            try
+            Scout(new[] { target }, () =>
             {
-                session.Locations.ScoutLocationsAsync(new[] { target }).ContinueWith(task =>
+                if (!_known.TryGetValue(target, out var offer))
                 {
-                    if (task.IsFaulted || task.IsCanceled || task.Result == null || !task.Result.TryGetValue(target, out var info))
-                    {
-                        return;
-                    }
-                    var offer = Describe(session, info);
-                    string line = (phrase ?? Lines.ConchWhisper)(place, offer.ItemName, offer.PlayerName, offer.IsMine);
-                    _mainThreadQueue.Enqueue(() =>
-                    {
-                        _delivery.Note(line);
-                        heard(line);
-                    });
-                });
-                return null;
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning($"Whisper failed: {ex.Message}");
-                return Lines.ConchSilent;
-            }
+                    return;
+                }
+                string line = (phrase ?? Lines.ConchWhisper)(place, offer.ItemName, offer.PlayerName, offer.IsMine);
+                _delivery.Note(line);
+                Journal.Add(JournalKind.Talk, true, Journal.Plain(line));
+                heard(line);
+            });
+            return null;
         }
     }
 }

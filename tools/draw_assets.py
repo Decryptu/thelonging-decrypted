@@ -970,6 +970,20 @@ def ink_map():
     return d
 
 
+@drawing("icons/ink_places.png")
+def ink_places():
+    d = ink_sheet(50)
+    # A crooked signpost between two paths.
+    blob(d, corners([(58, 18), (70, 16), (72, 116), (58, 117)]))
+    left = blob(d, corners([(98, 26), (100, 48), (30, 52), (12, 40), (28, 26)]))
+    right = blob(d, corners([(34, 62), (98, 58), (116, 70), (100, 84), (36, 84)]))
+    d.hatch(left, (28, 26, 100, 52), 70, 7, 12, 2.6, INK, 0.1, lambda x, y: 0.6 if x > 74 else 0.1)
+    d.hatch(right, (34, 58, 116, 84), 70, 7, 12, 2.6, INK, 0.1, lambda x, y: 0.6 if x < 56 else 0.1)
+    d.strokes([[(36, 39), (66, 37)], [(64, 71), (94, 70)]], 4.2, INK, 0.2)
+    d.strokes([[(26, 118), (44, 113), (62, 118)], [(68, 118), (88, 112), (106, 118)]], 5.0, INK, 0.3)
+    return d
+
+
 @drawing("icons/ink_recall.png")
 def ink_recall():
     d = ink_sheet(48)

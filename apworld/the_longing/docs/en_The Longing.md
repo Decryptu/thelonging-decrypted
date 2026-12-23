@@ -18,6 +18,12 @@
 - **Hats and companions** appear in the sides of the frame. Click to put one on or take it off.
 - **Everything else you own** (walking pace, recall ring, time rate, passes, coal, moss, and so on) is shown along the bottom of the frame.
 
+## Playing with others
+
+- **Notices** tell you what you received and from whom, and what you found for somebody else.
+- **Far worlds** (`F8`) holds the chat, your hints, and every check, sorted by whether you can reach it with what you own. The signpost in the frame counts the checks within reach.
+- **Hints** can be asked for with a click, for an item you need or for what lies at a place.
+
 ## Goals
 
 - **Wake the King:** Reduce the countdown to zero and wake the King in his chamber.

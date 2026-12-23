@@ -226,7 +226,7 @@ namespace TheLongingDecrypted.Patches
                 {
                     return false;
                 }
-                return Plugin.Session != null && Plugin.Session.IsConnected && Plugin.Session.ActiveConfig.Ao3FanficBooks;
+                return Plugin.Session != null && Plugin.Session.HasSlot && Plugin.Session.ActiveConfig.Ao3FanficBooks;
             }
             set
             {

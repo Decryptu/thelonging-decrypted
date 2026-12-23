@@ -251,6 +251,75 @@ namespace TheLongingDecrypted.UI
             }
         }
 
+        private static Font _pen;
+
+        /// <summary>
+        /// The game's handwriting as an ordinary font. The label font only holds the letters the game itself needs, while
+        /// this one borrows whatever is missing from the system, so it can write any name another world comes up with.
+        /// </summary>
+        public static Font Pen
+        {
+            get
+            {
+                if (_pen == null)
+                {
+                    foreach (var font in Resources.FindObjectsOfTypeAll<Font>())
+                    {
+                        if (font != null && font.dynamic && font.name == "QUINTESSENCE")
+                        {
+                            _pen = font;
+                            break;
+                        }
+                    }
+                    if (_pen == null)
+                    {
+                        _pen = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                    }
+                }
+                return _pen;
+            }
+        }
+
+        public static Text Handwriting(string name, Transform parent, float size, Color color, TextAnchor alignment = TextAnchor.UpperLeft)
+        {
+            var text = Rect(name, parent).gameObject.AddComponent<Text>();
+            text.font = Pen;
+            text.fontSize = Mathf.RoundToInt(size);
+            text.color = color;
+            text.alignment = alignment;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            text.supportRichText = true;
+            return text;
+        }
+
+        public static float HeightOf(Text text, string line, float width)
+        {
+            var settings = text.GetGenerationSettings(new Vector2(width, 0f));
+            return text.cachedTextGeneratorForLayout.GetPreferredHeight(line, settings) / text.pixelsPerUnit;
+        }
+
+        /// <summary>Writes a line as it is, in the label font when that has every letter and by hand otherwise.</summary>
+        public static RectTransform Label(string name, Transform parent, float size, Color color, string line, float width, out float height)
+        {
+            line = line ?? string.Empty;
+            if (Font != null && line.IndexOf('<') < 0 && Font.HasCharacters(line.Replace("*", string.Empty).Replace("\n", string.Empty)))
+            {
+                var label = Text(name, parent, size, color);
+                label.richText = line.IndexOf('*') >= 0;
+                label.overflowMode = TextOverflowModes.Overflow;
+                string shown = label.Act(line);
+                height = line.Length == 0 ? 0f : label.GetPreferredValues(shown, width, 0f).y;
+                return label.rectTransform;
+            }
+            var text = Handwriting(name, parent, size, color);
+            text.supportRichText = false;
+            text.text = line;
+            height = HeightOf(text, line, width);
+            return text.rectTransform;
+        }
+
         // ---- builders -------------------------------------------------------------------------------------------
 
         public static RectTransform Rect(string name, Transform parent)

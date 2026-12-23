@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CodeStage.AntiCheat.ObscuredTypes;
+using TheLongingDecrypted.Archipelago;
 using TheLongingDecrypted.Cosmetics;
 using TheLongingDecrypted.Patches;
 using TheLongingDecrypted.Relics;
@@ -10,6 +11,23 @@ using UnityEngine.UI;
 
 namespace TheLongingDecrypted.UI
 {
+    /// <summary>Lets players choose which notices they want to see.</summary>
+    internal enum NoticeKind
+    {
+        /// <summary>Always shown.</summary>
+        Plain,
+        Item,
+        Hint,
+        Chat,
+    }
+
+    internal enum NoticeLevel
+    {
+        Everything,
+        ItemsAndHints,
+        Nothing,
+    }
+
     /// <summary>
     /// Fills the empty carved squares of the game's own outer frame: keepsakes and pouch along the bottom, hats on the
     /// left, companions and passing troubles on the right. Lives inside the game's HUD canvas, so it scales, hides, and
@@ -95,9 +113,26 @@ namespace TheLongingDecrypted.UI
 
         // ---- speaking -------------------------------------------------------------------------------------------------
 
-        /// <summary>Shows a small plank in the lower left corner of the cave.</summary>
-        public static void Say(string title, string body, string icon)
+        private const int MaxWaiting = 6;
+        private static int _skipped;
+
+        /// <summary>
+        /// Shows a small plank in the lower left corner of the cave. A flood, such as a released world, is summed up in one
+        /// last plank; the journal keeps every line.
+        /// </summary>
+        public static void Say(string title, string body, string icon, NoticeKind kind = NoticeKind.Plain)
         {
+            var level = Plugin.NoticesConfig.Value;
+            if (kind == NoticeKind.Chat && (level != NoticeLevel.Everything || MultiworldPanel.ShowsVoices)
+                || kind != NoticeKind.Plain && level == NoticeLevel.Nothing)
+            {
+                return;
+            }
+            if (kind != NoticeKind.Plain && Waiting.Count >= MaxWaiting)
+            {
+                _skipped++;
+                return;
+            }
             Waiting.Enqueue(new Notice { Title = title, Body = body, Icon = icon });
         }
 
@@ -136,11 +171,13 @@ namespace TheLongingDecrypted.UI
         }
 
         private static GameObject _hud;
+        private static float _nextHudSearch;
 
         internal static Transform FindHud()
         {
-            if (_hud == null)
+            if (_hud == null && Time.unscaledTime >= _nextHudSearch)
             {
+                _nextHudSearch = Time.unscaledTime + 0.25f;
                 _hud = GameObject.Find("uiHudSingleTestPrefab(Clone)");
             }
             return _hud != null ? _hud.transform : null;
@@ -175,7 +212,12 @@ namespace TheLongingDecrypted.UI
             AddBottom(b++, () => UnlockFace("AP_CAVERN_MAP", "icons/ink_map.png"));
             AddBottom(b++, () => UnlockFace("AP_GIANT_SPORES", "ink:icons_0006"));
             AddBottom(b++, () => PouchFace("MUL4L4L4", "ink:icons_0010", true));
-            AddBottom(b, HuntFace);
+            AddBottom(b++, HuntFace);
+            AddBottom(b, PlacesFace, () =>
+            {
+                MultiworldPanel.Show(MultiworldPanel.Page.Places);
+                return null;
+            });
 
             for (int i = 0; i < RelicBag.All.Length; i++)
             {
@@ -427,6 +469,48 @@ namespace TheLongingDecrypted.UI
             };
         }
 
+        private static int _placesVersion = -1;
+        private static string _placesScene;
+        private static Face _placesFace;
+
+        private static Face PlacesFace()
+        {
+            var session = Plugin.Session;
+            if (!session.HasSlot)
+            {
+                return default;
+            }
+            string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (_placesVersion == session.Version && _placesScene == scene)
+            {
+                return _placesFace;
+            }
+            _placesVersion = session.Version;
+            _placesScene = scene;
+            int reach = 0, here = 0, left = 0;
+            foreach (var place in session.Places)
+            {
+                if (session.IsLocationChecked(place.Id))
+                {
+                    continue;
+                }
+                left++;
+                if (session.Reach.Open(place))
+                {
+                    reach++;
+                    here += place.Scene == scene ? 1 : 0;
+                }
+            }
+            return _placesFace = new Face
+            {
+                Visible = true,
+                Icon = "icons/ink_places.png",
+                Count = reach.ToString(),
+                Title = Lines.PlacesName,
+                Body = Lines.PlacesCount(reach, here, left),
+            };
+        }
+
         private static Face RelicFace(RelicDef relic)
         {
             if (!RelicBag.Owned(relic.Key))
@@ -483,13 +567,16 @@ namespace TheLongingDecrypted.UI
 
         private static Face FarWorldsFace()
         {
-            bool awake = Plugin.Session.IsConnected;
+            var session = Plugin.Session;
+            bool awake = session.IsConnected;
+            string body = awake ? Lines.MultiworldAwake : session.State == LinkState.Idle ? Lines.MultiworldAsleep : Lines.MultiworldListening;
             return new Face
             {
                 Visible = true,
                 Icon = awake ? "icons/ink_worlds.png" : "icons/worlds_dim.png",
+                Count = session.Journal.Unread > 0 ? Mathf.Min(99, session.Journal.Unread).ToString() : null,
                 Title = Lines.MultiworldName,
-                Body = awake ? Lines.MultiworldAwake : Lines.MultiworldAsleep,
+                Body = session.UnsentCount > 0 && !awake ? $"{body} {Lines.Unsent(session.UnsentCount)}" : body,
             };
         }
 
@@ -557,6 +644,11 @@ namespace TheLongingDecrypted.UI
             while (!busy && Waiting.Count > 0 && _notices.Count < 4)
             {
                 ShowNotice(Waiting.Dequeue());
+                if (Waiting.Count == 0 && _skipped > 0)
+                {
+                    Waiting.Enqueue(new Notice { Title = Lines.AndMoreTitle, Body = Lines.AndMore(_skipped), Icon = "icons/ink_bundle.png" });
+                    _skipped = 0;
+                }
             }
 
             float y = 92f;
@@ -598,19 +690,14 @@ namespace TheLongingDecrypted.UI
 
             var plank = NativeUi.Image("Plank", root, NativeUi.Card());
             float inner = width - iconBox - pad * 2f;
-            var title = NativeUi.Text("Title", plank.transform, 25f, NativeUi.Accent);
-            var body = NativeUi.Text("Body", plank.transform, 22f, NativeUi.Ink);
-            title.text = notice.Title;
-            string line = body.Act(notice.Body);
-            float titleHeight = string.IsNullOrEmpty(notice.Title) ? 0f : title.GetPreferredValues(notice.Title, inner, 0f).y;
-            float bodyHeight = body.GetPreferredValues(line, inner, 0f).y;
+            var title = NativeUi.Label("Title", plank.transform, 25f, NativeUi.Accent, notice.Title, inner, out float titleHeight);
+            var body = NativeUi.Label("Body", plank.transform, 22f, NativeUi.Ink, notice.Body, inner, out float bodyHeight);
             float height = Mathf.Max(84f, titleHeight + bodyHeight + pad * 2f);
 
             root.sizeDelta = new Vector2(width, height);
             NativeUi.Place(plank.rectTransform, iconBox - 6f, 0f, width - iconBox + 6f, height);
-            NativeUi.Place(title.rectTransform, pad + 4f, pad - 2f, inner, titleHeight);
-            NativeUi.Place(body.rectTransform, pad + 4f, pad + titleHeight, inner, bodyHeight + 4f);
-            title.overflowMode = body.overflowMode = TextOverflowModes.Overflow;
+            NativeUi.Place(title, pad + 4f, pad - 2f, inner, titleHeight);
+            NativeUi.Place(body, pad + 4f, pad + titleHeight, inner, bodyHeight + 4f);
 
             var frame = NativeUi.Image("Frame", root, NativeUi.IconFrame());
             frame.type = Image.Type.Simple;

@@ -18,7 +18,7 @@ namespace TheLongingDecrypted
     {
         public const string PluginGuid = "com.decrypt.thelongingdecrypted";
         public const string PluginName = "The Longing Decrypted";
-        public const string PluginVersion = "1.3.0";
+        public const string PluginVersion = "1.4.0";
 
         internal static ManualLogSource Log { get; private set; }
         internal static ItemDeliveryService Delivery { get; private set; }
@@ -31,7 +31,10 @@ namespace TheLongingDecrypted
         internal static ConfigEntry<string> DefaultPasswordConfig { get; private set; }
         internal static ConfigEntry<int> FallbackTimeRateConfig { get; private set; }
 
-        private Harmony _harmony;
+        internal static ConfigEntry<NoticeLevel> NoticesConfig { get; private set; }
+        internal static ConfigEntry<KeyCode> PanelKeyConfig { get; private set; }
+        internal static ConfigEntry<KeyCode> VoicesKeyConfig { get; private set; }
+        internal static ConfigEntry<KeyCode> PlacesKeyConfig { get; private set; }
 
         private void Awake()
         {
@@ -49,6 +52,12 @@ namespace TheLongingDecrypted
             DefaultPasswordConfig = Config.Bind("Archipelago", "Password", "", "Optional room password.");
             FallbackTimeRateConfig = Config.Bind("Pacing", "OfflineTimeRate", 12, "Time multiplier before connecting to an Archipelago slot.");
 
+            NoticesConfig = Config.Bind("Interface", "Notices", NoticeLevel.Everything,
+                "Which notices appear in the cave: everything, only items and hints, or nothing. The Voices page always keeps the full log.");
+            PanelKeyConfig = Config.Bind("Interface", "FarWorldsKey", KeyCode.F8, "Opens and closes the far worlds card.");
+            VoicesKeyConfig = Config.Bind("Interface", "VoicesKey", KeyCode.F9, "Opens the chat and message log.");
+            PlacesKeyConfig = Config.Bind("Interface", "PlacesKey", KeyCode.F10, "Opens the list of places within reach.");
+
             if (IsolateSavesConfig.Value)
             {
                 SaveIsolationPatches.SetDefaultRandomizerProfile();
@@ -57,24 +66,29 @@ namespace TheLongingDecrypted
             Delivery = new ItemDeliveryService();
             Session = new ArchipelagoSessionManager(Delivery);
 
-            _harmony = new Harmony(PluginGuid);
-            _harmony.PatchAll(typeof(SaveIsolationPatches));
-            _harmony.PatchAll(typeof(AntiCheatPatches));
-            _harmony.PatchAll(typeof(TimeAndMovementPatches));
-            _harmony.PatchAll(typeof(LocationCheckPatches));
-            _harmony.PatchAll(typeof(ProgressionPatches));
-            _harmony.PatchAll(typeof(WaypointRecallPatches));
-            _harmony.PatchAll(typeof(WaypointPicturePatches));
-            _harmony.PatchAll(typeof(PeddlerStall));
-            _harmony.PatchAll(typeof(RelicBag));
-            _harmony.PatchAll(typeof(MultiworldPanel));
-            _harmony.PatchAll(typeof(FanficBookPatches));
+            var harmony = new Harmony(PluginGuid);
+            harmony.PatchAll(typeof(SaveIsolationPatches));
+            harmony.PatchAll(typeof(AntiCheatPatches));
+            harmony.PatchAll(typeof(TimeAndMovementPatches));
+            harmony.PatchAll(typeof(LocationCheckPatches));
+            harmony.PatchAll(typeof(ProgressionPatches));
+            harmony.PatchAll(typeof(WaypointRecallPatches));
+            harmony.PatchAll(typeof(WaypointPicturePatches));
+            harmony.PatchAll(typeof(PeddlerStall));
+            harmony.PatchAll(typeof(RelicBag));
+            harmony.PatchAll(typeof(MultiworldPanel));
+            harmony.PatchAll(typeof(FanficBookPatches));
 
             SceneManager.sceneLoaded += LocationCheckPatches.OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
 
             var runtime = new GameObject("TheLongingDecrypted");
             DontDestroyOnLoad(runtime);
+            // When the game starts over (after a death, for example) it destroys every object it can find.
+            // Hidden objects are not found.
+            runtime.hideFlags = HideFlags.HideAndDontSave;
+            gameObject.hideFlags = HideFlags.HideAndDontSave;
+            ThreadingHelper.Instance.gameObject.hideFlags = HideFlags.HideAndDontSave;
             runtime.AddComponent<ModRuntime>();
             runtime.AddComponent<FrameHud>();
             runtime.AddComponent<TroubleOverlay>();
@@ -87,10 +101,8 @@ namespace TheLongingDecrypted
 
         private void OnDestroy()
         {
-            SceneManager.sceneLoaded -= LocationCheckPatches.OnSceneLoaded;
-            SceneManager.sceneLoaded -= OnSceneLoaded;
+            // The patches stay: without them the game would go on writing into the vanilla save.
             Session?.Disconnect();
-            _harmony?.UnpatchSelf();
         }
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)

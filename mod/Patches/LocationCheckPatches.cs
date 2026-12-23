@@ -23,7 +23,7 @@ namespace TheLongingDecrypted.Patches
         [HarmonyPrefix]
         private static bool InterceptItemOutcome(InteractableOutcome_Item __instance, ref IEnumerator __result)
         {
-            if (Plugin.Session == null || !Plugin.Session.IsConnected || __instance == null)
+            if (Plugin.Session == null || !Plugin.Session.HasSlot || __instance == null)
             {
                 return true;
             }
@@ -89,11 +89,12 @@ namespace TheLongingDecrypted.Patches
         public static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             RecordDiscovery(scene.name);
-            if (Plugin.Session == null || !Plugin.Session.IsConnected)
+            if (Plugin.Session == null || !Plugin.Session.HasSlot)
             {
                 return;
             }
 
+            Plugin.Session.NoteScene(scene.name);
             switch (scene.name)
             {
                 case "brunnen":
@@ -117,7 +118,7 @@ namespace TheLongingDecrypted.Patches
             {
                 RecordDiscovery(SceneManager.GetActiveScene().name);
             }
-            if (Plugin.Session == null || !Plugin.Session.IsConnected)
+            if (Plugin.Session == null || !Plugin.Session.HasSlot)
             {
                 return;
             }

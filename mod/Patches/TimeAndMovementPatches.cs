@@ -22,7 +22,7 @@ namespace TheLongingDecrypted.Patches
             {
                 return 1f;
             }
-            int baseRate = Plugin.Session != null && Plugin.Session.IsConnected
+            int baseRate = Plugin.Session != null && Plugin.Session.HasSlot
                 ? Plugin.Session.ActiveConfig.StartingTimeRate
                 : SceneManager.GetActiveScene().buildIndex >= 3 ? Plugin.FallbackTimeRateConfig.Value : 1;
             int bonusRate = Plugin.Delivery != null ? Plugin.Delivery.BonusTimeRate : 0;

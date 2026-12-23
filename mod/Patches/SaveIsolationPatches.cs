@@ -12,6 +12,7 @@ namespace TheLongingDecrypted.Patches
     {
         private const string ClockOffsetKey = "AP_CLOCK_OFFSET_SECONDS";
         private static bool _clockReady;
+        private static long? _carriedOffset;
         private static readonly FieldInfo ThePathField = AccessTools.Field(typeof(FileBasedPrefs), "thePath");
         private static readonly FieldInfo LastCheckTimeField = AccessTools.Field(typeof(FileBasedPrefs), "lastCheckTime");
 
@@ -45,6 +46,7 @@ namespace TheLongingDecrypted.Patches
         private static void ResetSaveCache()
         {
             _clockReady = false;
+            _carriedOffset = null;
             FileBasedPrefs.ResetLoadedSaves();
             GameManagerScript.ClearWaypointPicCache();
             // The game's existence cache is shared across save paths.
@@ -113,6 +115,36 @@ namespace TheLongingDecrypted.Patches
             {
                 ThePathField.SetValue(null, IsolatedDirectory);
             }
+        }
+
+        // The game starts over after a death or a jump home, and reads its clock from the last save again.
+        // The hourglass would run backwards by all the hastened time since then.
+        [HarmonyPatch(typeof(GameManagerScript), nameof(GameManagerScript.RestartGameFromPause))]
+        [HarmonyPrefix]
+        private static void RememberClock()
+        {
+            if (GameManagerScript.IsGameRunning())
+            {
+                _carriedOffset = TMan.GetOverallTime() - UtcSeconds;
+            }
+        }
+
+        [HarmonyPatch(typeof(TMan), "Awake")]
+        [HarmonyPostfix]
+        private static void CarryClock()
+        {
+            if (_carriedOffset is long offset)
+            {
+                _carriedOffset = null;
+                TMan.AddInstaTime(Math.Max(0L, UtcSeconds + offset - TMan.GetOverallTime()));
+            }
+        }
+
+        [HarmonyPatch(typeof(SplashScreen), "Awake")]
+        [HarmonyPrefix]
+        private static void BeforeGameStarts()
+        {
+            Plugin.Session?.OnGameStartsOver();
         }
 
         [HarmonyPatch("DuplicateOldSave")]

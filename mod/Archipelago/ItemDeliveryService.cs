@@ -16,12 +16,13 @@ namespace TheLongingDecrypted.Archipelago
         public const string BonusTimeRatePrefKey = "AP_BONUS_TIME_RATE";
         public const string ReceivedCrystalsPrefKey = "AP_RECEIVED_CRYSTALS";
         public const string ReceivedBooksPrefKey = "AP_RECEIVED_BOOKS";
+        private const string BankedTimePrefKey = "AP_BANKED_TIME";
 
         private const int MaxNotes = 10;
         private readonly Queue<string> _notes = new Queue<string>();
         private readonly Dictionary<string, float> _trapUntil = new Dictionary<string, float>();
         private readonly Dictionary<string, float> _trapLength = new Dictionary<string, float>();
-        private int _quietArrivals;
+        private readonly List<string> _quietArrivals = new List<string>();
 
         public bool IsSlownessTrapActive => TrapFractionLeft("TRAP_SLOWNESS") > 0f;
         public bool IsDarknessTrapActive => TrapFractionLeft("TRAP_DARKNESS") > 0f;
@@ -79,10 +80,10 @@ namespace TheLongingDecrypted.Archipelago
                     {
                         RelicBag.Grant(entry.GameKey);
                     }
-                    else if (!replaySilent)
+                    else
                     {
-                        TMan.AddInstaTime((long)entry.Amount);
-                        TMan.SaveValues();
+                        // Spent once the clock of this slot runs, so skips that arrive early or while away still count.
+                        FileBasedPrefs.SetInt(BankedTimePrefKey, FileBasedPrefs.GetInt(BankedTimePrefKey, 0) + entry.Amount);
                     }
                     break;
                 case "time_rate":
@@ -91,7 +92,7 @@ namespace TheLongingDecrypted.Archipelago
                 case "trap":
                     if (!replaySilent)
                     {
-                        TriggerTrap(entry);
+                        TriggerTrap(entry, fromMyself ? null : senderName);
                     }
                     break;
             }
@@ -107,21 +108,48 @@ namespace TheLongingDecrypted.Archipelago
 
             if (replaySilent)
             {
-                _quietArrivals++;
+                _quietArrivals.Add(fromMyself || string.IsNullOrEmpty(senderName) ? entry.Name : Lines.ItemFrom(entry.Name, senderName));
                 return;
             }
             Announce(entry, senderName, fromMyself);
         }
 
-        /// <summary>Sums up what arrived while the game was closed.</summary>
+        /// <summary>Moves the hourglass by every time skip that has not been spent yet.</summary>
+        public void SpendBankedTime()
+        {
+            int seconds = FileBasedPrefs.GetInt(BankedTimePrefKey, 0);
+            if (seconds <= 0)
+            {
+                return;
+            }
+            FileBasedPrefs.SetInt(BankedTimePrefKey, 0);
+            TMan.AddInstaTime((long)seconds);
+            TMan.SaveValues();
+            FileBasedPrefs.ManualySave();
+        }
+
+        /// <summary>Leaves the passing things of another slot behind.</summary>
+        public void ForgetSlot()
+        {
+            _notes.Clear();
+            _trapUntil.Clear();
+            _trapLength.Clear();
+            _quietArrivals.Clear();
+        }
+
+        /// <summary>Sums up what arrived while the game was closed or the link was down.</summary>
         public void AnnounceQuietArrivals()
         {
-            if (_quietArrivals > 0)
+            if (_quietArrivals.Count == 0)
             {
-                Note(Lines.WhileAway(_quietArrivals));
-                FrameHud.Say(Lines.WhileAwayTitle, Lines.WhileAway(_quietArrivals), "ink:icons_0023");
-                _quietArrivals = 0;
+                return;
             }
+            foreach (string arrival in _quietArrivals)
+            {
+                Note($"While I was away: {arrival}");
+            }
+            FrameHud.Say(Lines.WhileAwayTitle, Lines.WhileAway(_quietArrivals), "ink:icons_0023");
+            _quietArrivals.Clear();
         }
 
         private void Announce(ItemRegistryEntry entry, string senderName, bool fromMyself)
@@ -135,7 +163,8 @@ namespace TheLongingDecrypted.Archipelago
             string thought = entry.Action == "time_skip" && entry.GameKey != RelicBag.Snooze
                 ? "How the time flies!"
                 : entry.Action == "filler" ? "A quiet moment. I like those." : Lines.ThoughtOf(key, entry.Category);
-            FrameHud.Say(Lines.NameOf(key, entry.Name), $"{Lines.ReceivedFrom(senderName, fromMyself)} {thought}", Icons.ForItem(entry.GameKey, entry.Category));
+            FrameHud.Say(Lines.NameOf(key, entry.Name), $"{Lines.ReceivedFrom(senderName, fromMyself)} {thought}", Icons.ForItem(entry.GameKey, entry.Category),
+                NoticeKind.Item);
         }
 
         /// <summary>Keeps a line for the log and the far worlds card.</summary>
@@ -184,25 +213,37 @@ namespace TheLongingDecrypted.Archipelago
             return Mathf.Clamp01((until - Time.unscaledTime) / Mathf.Max(0.1f, length));
         }
 
-        private void TriggerTrap(ItemRegistryEntry entry)
+        private void TriggerTrap(ItemRegistryEntry entry, string senderName)
         {
             string key = entry.GameKey;
             switch (key)
             {
                 case "DISUAD&JSAD§232":
                     ObscuredPrefs.SetInt(key, ObscuredPrefs.GetInt(key, 0) + 1);
-                    FrameHud.Say(Lines.TrapName(key), Lines.TrapLine(key), "ink:icons_0032");
+                    FrameHud.Say(Lines.TrapName(key),
+                        string.IsNullOrEmpty(senderName) ? Lines.TrapLine(key) : $"{Lines.TrapLine(key)} {Lines.TrapFrom(senderName)}",
+                        "ink:icons_0032", NoticeKind.Item);
                     return;
                 case "TRAP_EXISTENTIAL":
+                    Blame(key, senderName);
                     var thoughts = Lines.GloomyThoughts;
                     ShadeSpeech.Think(thoughts[UnityEngine.Random.Range(0, thoughts.Length)]);
                     return;
             }
 
+            Blame(key, senderName);
             float left = TrapFractionLeft(key) * (_trapLength.TryGetValue(key, out float old) ? old : 0f);
             _trapLength[key] = left + entry.Amount;
             _trapUntil[key] = Time.unscaledTime + left + entry.Amount;
             ShadeSpeech.Think(Lines.TrapLine(key));
+        }
+
+        private static void Blame(string key, string senderName)
+        {
+            if (!string.IsNullOrEmpty(senderName))
+            {
+                FrameHud.Say(Lines.TrapName(key), Lines.TrapFrom(senderName), "ink:icons_0032", NoticeKind.Item);
+            }
         }
     }
 }
