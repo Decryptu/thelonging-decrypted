@@ -151,9 +151,37 @@ function initCountdownClock(): void {
    3. BOOK-TABBED YAML GENERATOR
    ========================================================================== */
 
+const STORAGE_KEY_YAML = "thelonging_decrypted_yaml_v1";
+
+function loadYamlState(): { config: LongingYamlConfig; presetId: string | null } {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_YAML);
+    if (!raw) return { config: { ...DEFAULT_CONFIG }, presetId: PRESETS[0]?.id ?? null };
+    const parsed = JSON.parse(raw) as Partial<{
+      config: Partial<LongingYamlConfig>;
+      presetId: string | null;
+    }>;
+    return {
+      config: { ...DEFAULT_CONFIG, ...(parsed.config ?? {}) },
+      presetId: typeof parsed.presetId === "string" ? parsed.presetId : null,
+    };
+  } catch {
+    return { config: { ...DEFAULT_CONFIG }, presetId: PRESETS[0]?.id ?? null };
+  }
+}
+
+function saveYamlState(config: LongingYamlConfig, presetId: string | null): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY_YAML, JSON.stringify({ config, presetId }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function initYamlGenerator(): void {
-  let state: LongingYamlConfig = { ...DEFAULT_CONFIG };
-  let activePresetId: string | null = PRESETS[0]?.id ?? null;
+  const initialYaml = loadYamlState();
+  let state: LongingYamlConfig = initialYaml.config;
+  let activePresetId: string | null = initialYaml.presetId;
 
   const presetBar = byId<HTMLElement>("preset-bar");
   const bookTabs = document.querySelectorAll<HTMLButtonElement>("[data-yaml-tab]");
@@ -251,6 +279,7 @@ function initYamlGenerator(): void {
         syncControlsFromState();
         renderPresets();
         renderYaml();
+        saveYamlState(state, activePresetId);
         statusEl.textContent = `Loaded preset: ${preset.label}.`;
       });
       presetBar.appendChild(btn);
@@ -310,6 +339,7 @@ function initYamlGenerator(): void {
     walkSpeedValue.textContent = `${state.startingWalkSpeed} / 4`;
     renderPresets();
     renderYaml();
+    saveYamlState(state, activePresetId);
   };
 
   const form = byId<HTMLFormElement>("yaml-form");
@@ -351,6 +381,7 @@ function initYamlGenerator(): void {
     syncControlsFromState();
     renderPresets();
     renderYaml();
+    saveYamlState(state, activePresetId);
     statusEl.textContent = "Reset to defaults.";
   });
 

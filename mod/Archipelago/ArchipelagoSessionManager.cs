@@ -451,6 +451,7 @@ namespace TheLongingDecrypted.Archipelago
             SeedName = seed;
             ActiveConfig = SlotConfig.FromSlotData(login.SlotData);
             Reach = new Reach(ActiveConfig, ReceivedCount);
+            WarnIfWorldVersionDiffers(ActiveConfig.WorldVersion);
 
             // Isolate the save folder per seed and slot before touching FileBasedPrefs.
             Plugin.ActivateSlotSaveIsolation(SeedName, target.Slot);
@@ -785,7 +786,7 @@ namespace TheLongingDecrypted.Archipelago
                 bool fromMyself = info.Player != null && info.Player.Slot == _session.ConnectionInfo.Slot;
                 try
                 {
-                    _delivery.DeliverItem(info.ItemId, info.Player?.Alias, replaySilent, fromMyself);
+                    _delivery.DeliverItem(info.ItemId, info.Player?.Alias, replaySilent, fromMyself, info.Flags);
                 }
                 catch (Exception ex)
                 {
@@ -856,8 +857,23 @@ namespace TheLongingDecrypted.Archipelago
             _pendingDeathLink = null;
             var cause = string.IsNullOrEmpty(dl.Cause) ? $"{dl.Source} succumbed" : dl.Cause;
             _delivery.Note($"DeathLink from {dl.Source}: {cause}");
-            FrameHud.Say(dl.Source, Lines.DeathLink, "ink:icons_0032");
+            string body = string.IsNullOrEmpty(dl.Cause) ? Lines.DeathLink : $"{dl.Cause}. {Lines.DeathLink}";
+            FrameHud.Say(dl.Source, body, "ink:icons_0032", NoticeKind.Plain, FrameHud.ItemColor(ItemFlags.Trap));
             game.LoadNewScene(4);
+        }
+
+        private void WarnIfWorldVersionDiffers(string roomVersion)
+        {
+            if (string.IsNullOrEmpty(roomVersion)) return;
+            string[] roomParts = roomVersion.TrimStart('v', 'V').Split('.');
+            string[] modParts = Plugin.PluginVersion.TrimStart('v', 'V').Split('.');
+            if (roomParts.Length >= 2 && modParts.Length >= 2
+                && (roomParts[0] != modParts[0] || roomParts[1] != modParts[1]))
+            {
+                string warning = $"World is v{roomVersion}, mod is v{Plugin.PluginVersion}.";
+                Plugin.Log.LogWarning(warning);
+                FrameHud.Say("Version mismatch", warning, "ink:icons_0032", NoticeKind.Plain, FrameHud.ItemColor(ItemFlags.Trap));
+            }
         }
 
         // ---- voices -------------------------------------------------------------------------------------------------
@@ -890,7 +906,7 @@ namespace TheLongingDecrypted.Archipelago
                             !hint.IsReceiverTheActivePlayer ? Lines.HintForOther(place, hint.Receiver.Alias)
                             : hint.IsSenderTheActivePlayer ? Lines.HintHere(place)
                             : Lines.HintAfar(place, hint.Sender.Alias),
-                            "icons/ink_places.png", NoticeKind.Hint);
+                            "icons/ink_places.png", NoticeKind.Hint, FrameHud.ItemColor(hint.Item.Flags));
                     }
                     break;
                 case ItemSendLogMessage sent:
@@ -903,7 +919,7 @@ namespace TheLongingDecrypted.Archipelago
                         if (!sent.IsReceiverTheActivePlayer)
                         {
                             _delivery.Note($"I sent {item} to {sent.Receiver.Alias}.");
-                            FrameHud.Say(item, Lines.SentAway(sent.Receiver.Alias), "icons/ink_bundle.png", NoticeKind.Item);
+                            FrameHud.Say(item, Lines.SentAway(sent.Receiver.Alias), "icons/ink_bundle.png", NoticeKind.Item, FrameHud.ItemColor(sent.Item.Flags));
                         }
                     }
                     break;

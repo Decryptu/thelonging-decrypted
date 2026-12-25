@@ -1,6 +1,6 @@
 # Roadmap
 
-What is planned for *The Longing Decrypted* beyond `1.4.0`. Shipped work lives in git history and [GitHub Releases](https://github.com/Decryptu/thelonging-decrypted/releases).
+What is planned for *The Longing Decrypted* beyond `1.4.1`. Shipped work lives in git history and [GitHub Releases](https://github.com/Decryptu/thelonging-decrypted/releases).
 
 ## Goal
 
@@ -8,7 +8,7 @@ A complete, approachable Archipelago multiworld and randomizer for *The Longing*
 
 ## Current Status
 
-- **`1.1.0` shipped:** The Cavern Peddler, relics, hats, companions, and an interface built from the game's own art, with matched `TheLongingDecrypted` plugin, `the_longing.apworld`, and `the_longing_poptracker.zip`.
+- **`1.4.1` shipped:** In-game chat, hints, classification-colored notices, reachable checks, the Cavern Peddler, relics, hats, companions, and an interface built from the game's own art, with matched `TheLongingDecrypted` plugin, `the_longing.apworld`, and `the_longing_poptracker.zip`.
 
 ## Ideas
 

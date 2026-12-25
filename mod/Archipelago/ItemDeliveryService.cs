@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Archipelago.MultiClient.Net.Enums;
 using CodeStage.AntiCheat.ObscuredTypes;
 using TheLongingDecrypted.Cosmetics;
 using TheLongingDecrypted.Generated;
@@ -39,7 +40,7 @@ namespace TheLongingDecrypted.Archipelago
 
         public bool HasUnlock(string unlockKey) => FileBasedPrefs.GetInt(unlockKey, 0) > 0;
 
-        public void DeliverItem(long itemId, string senderName, bool replaySilent = false, bool fromMyself = false)
+        public void DeliverItem(long itemId, string senderName, bool replaySilent = false, bool fromMyself = false, ItemFlags flags = ItemFlags.None)
         {
             if (!WorldRegistryData.ItemsById.TryGetValue(itemId, out var entry))
             {
@@ -111,7 +112,7 @@ namespace TheLongingDecrypted.Archipelago
                 _quietArrivals.Add(fromMyself || string.IsNullOrEmpty(senderName) ? entry.Name : Lines.ItemFrom(entry.Name, senderName));
                 return;
             }
-            Announce(entry, senderName, fromMyself);
+            Announce(entry, senderName, fromMyself, flags);
         }
 
         /// <summary>Moves the hourglass by every time skip that has not been spent yet.</summary>
@@ -152,7 +153,7 @@ namespace TheLongingDecrypted.Archipelago
             _quietArrivals.Clear();
         }
 
-        private void Announce(ItemRegistryEntry entry, string senderName, bool fromMyself)
+        private void Announce(ItemRegistryEntry entry, string senderName, bool fromMyself, ItemFlags flags)
         {
             Note(fromMyself || string.IsNullOrEmpty(senderName) ? $"I found {entry.Name}." : $"{senderName} left {entry.Name}.");
             if (entry.Action == "trap")
@@ -164,7 +165,7 @@ namespace TheLongingDecrypted.Archipelago
                 ? "How the time flies!"
                 : entry.Action == "filler" ? "A quiet moment. I like those." : Lines.ThoughtOf(key, entry.Category);
             FrameHud.Say(Lines.NameOf(key, entry.Name), $"{Lines.ReceivedFrom(senderName, fromMyself)} {thought}", Icons.ForItem(entry.GameKey, entry.Category),
-                NoticeKind.Item);
+                NoticeKind.Item, FrameHud.ItemColor(flags));
         }
 
         /// <summary>Keeps a line for the log and the far worlds card.</summary>
@@ -222,7 +223,7 @@ namespace TheLongingDecrypted.Archipelago
                     ObscuredPrefs.SetInt(key, ObscuredPrefs.GetInt(key, 0) + 1);
                     FrameHud.Say(Lines.TrapName(key),
                         string.IsNullOrEmpty(senderName) ? Lines.TrapLine(key) : $"{Lines.TrapLine(key)} {Lines.TrapFrom(senderName)}",
-                        "ink:icons_0032", NoticeKind.Item);
+                        "ink:icons_0032", NoticeKind.Item, FrameHud.ItemColor(ItemFlags.Trap));
                     return;
                 case "TRAP_EXISTENTIAL":
                     Blame(key, senderName);
@@ -242,7 +243,7 @@ namespace TheLongingDecrypted.Archipelago
         {
             if (!string.IsNullOrEmpty(senderName))
             {
-                FrameHud.Say(Lines.TrapName(key), Lines.TrapFrom(senderName), "ink:icons_0032", NoticeKind.Item);
+                FrameHud.Say(Lines.TrapName(key), Lines.TrapFrom(senderName), "ink:icons_0032", NoticeKind.Item, FrameHud.ItemColor(ItemFlags.Trap));
             }
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Archipelago.MultiClient.Net.Enums;
 using CodeStage.AntiCheat.ObscuredTypes;
 using TheLongingDecrypted.Archipelago;
 using TheLongingDecrypted.Cosmetics;
@@ -72,6 +73,7 @@ namespace TheLongingDecrypted.UI
             public string Title;
             public string Body;
             public string Icon;
+            public Color? TitleColor;
         }
 
         private sealed class NoticeView
@@ -116,11 +118,23 @@ namespace TheLongingDecrypted.UI
         private const int MaxWaiting = 6;
         private static int _skipped;
 
+        private static readonly Color ProgressionColor = new Color(0.90f, 0.69f, 0.31f, 1f);
+        private static readonly Color UsefulColor = new Color(0.62f, 0.73f, 0.85f, 1f);
+        private static readonly Color TrapColor = new Color(0.86f, 0.43f, 0.36f, 1f);
+
+        public static Color ItemColor(ItemFlags flags)
+        {
+            if (flags.HasFlag(ItemFlags.Advancement)) return ProgressionColor;
+            if (flags.HasFlag(ItemFlags.Trap)) return TrapColor;
+            if (flags.HasFlag(ItemFlags.NeverExclude)) return UsefulColor;
+            return NativeUi.Accent;
+        }
+
         /// <summary>
         /// Shows a small plank in the lower left corner of the cave. A flood, such as a released world, is summed up in one
         /// last plank; the journal keeps every line.
         /// </summary>
-        public static void Say(string title, string body, string icon, NoticeKind kind = NoticeKind.Plain)
+        public static void Say(string title, string body, string icon, NoticeKind kind = NoticeKind.Plain, Color? titleColor = null)
         {
             var level = Plugin.NoticesConfig.Value;
             if (kind == NoticeKind.Chat && (level != NoticeLevel.Everything || MultiworldPanel.ShowsVoices)
@@ -133,7 +147,7 @@ namespace TheLongingDecrypted.UI
                 _skipped++;
                 return;
             }
-            Waiting.Enqueue(new Notice { Title = title, Body = body, Icon = icon });
+            Waiting.Enqueue(new Notice { Title = title, Body = body, Icon = icon, TitleColor = titleColor });
         }
 
         private void Awake()
@@ -690,7 +704,7 @@ namespace TheLongingDecrypted.UI
 
             var plank = NativeUi.Image("Plank", root, NativeUi.Card());
             float inner = width - iconBox - pad * 2f;
-            var title = NativeUi.Label("Title", plank.transform, 25f, NativeUi.Accent, notice.Title, inner, out float titleHeight);
+            var title = NativeUi.Label("Title", plank.transform, 25f, notice.TitleColor ?? NativeUi.Accent, notice.Title, inner, out float titleHeight);
             var body = NativeUi.Label("Body", plank.transform, 22f, NativeUi.Ink, notice.Body, inner, out float bodyHeight);
             float height = Mathf.Max(84f, titleHeight + bodyHeight + pad * 2f);
 
