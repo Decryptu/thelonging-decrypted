@@ -18,7 +18,7 @@ namespace TheLongingDecrypted
     {
         public const string PluginGuid = "com.decrypt.thelongingdecrypted";
         public const string PluginName = "The Longing Decrypted";
-        public const string PluginVersion = "1.4.1";
+        public const string PluginVersion = "1.4.2";
 
         internal static ManualLogSource Log { get; private set; }
         internal static ItemDeliveryService Delivery { get; private set; }
@@ -35,6 +35,7 @@ namespace TheLongingDecrypted
         internal static ConfigEntry<KeyCode> PanelKeyConfig { get; private set; }
         internal static ConfigEntry<KeyCode> VoicesKeyConfig { get; private set; }
         internal static ConfigEntry<KeyCode> PlacesKeyConfig { get; private set; }
+        internal static ConfigEntry<bool> CheckForUpdatesConfig { get; private set; }
 
         private void Awake()
         {
@@ -57,6 +58,7 @@ namespace TheLongingDecrypted
             PanelKeyConfig = Config.Bind("Interface", "FarWorldsKey", KeyCode.F8, "Opens and closes the far worlds card.");
             VoicesKeyConfig = Config.Bind("Interface", "VoicesKey", KeyCode.F9, "Opens the chat and message log.");
             PlacesKeyConfig = Config.Bind("Interface", "PlacesKey", KeyCode.F10, "Opens the list of places within reach.");
+            CheckForUpdatesConfig = Config.Bind("Interface", "CheckForUpdates", true, "Check GitHub Releases on startup for a newer mod version.");
 
             if (IsolateSavesConfig.Value)
             {
@@ -97,6 +99,7 @@ namespace TheLongingDecrypted
             runtime.AddComponent<ShadeDresser>();
 
             Log.LogInfo($"{PluginName} v{PluginVersion} initialized (BepInEx 5 x86).");
+            UpdateChecker.StartIfEnabled();
         }
 
         private void OnDestroy()

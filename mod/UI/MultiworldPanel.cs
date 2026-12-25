@@ -419,6 +419,7 @@ namespace TheLongingDecrypted.UI
                 _port = Field("Port", Plugin.DefaultPortConfig.Value.ToString(), 1, false);
                 _slot = Field("Player", Plugin.DefaultSlotConfig.Value, 2, false);
                 _password = Field("Password", Plugin.DefaultPasswordConfig.Value, 3, true);
+                _host.onValueChanged.AddListener(OnHostFieldChanged);
                 PlaceButton(NativeUi.PlankButton("Connect", _body, "Listen", 30f, Connect), _width * 0.5f - 160f, 466f, 320f, 84f);
             }
             else
@@ -446,8 +447,9 @@ namespace TheLongingDecrypted.UI
             float middle = _width * 0.5f;
             Habit(middle - 350f, 590f, () => "My color: " + Wardrobe.Tints[Wardrobe.Tint].Name, () => Wardrobe.Tint++);
             Habit(middle + 10f, 590f, () => FanficBookPatches.IsAo3ModeActive ? "My books: indecent" : "My books: the classics", FanficBookPatches.ToggleAo3Mode);
-            Habit(middle - 170f, 682f, () => "I notice: " + NoticeNames[(int)Plugin.NoticesConfig.Value],
+            Habit(middle - 350f, 682f, () => "I notice: " + NoticeNames[(int)Plugin.NoticesConfig.Value],
                 () => Plugin.NoticesConfig.Value = (NoticeLevel)(((int)Plugin.NoticesConfig.Value + 1) % NoticeNames.Length));
+            Habit(middle + 10f, 682f, () => "Support bundle", ExportSupportBundle);
         }
 
         private static readonly string[] NoticeNames = { "everything", "things, not voices", "nothing" };
@@ -490,6 +492,14 @@ namespace TheLongingDecrypted.UI
                 text += " " + Lines.Unsent(session.UnsentCount);
             }
             text += $"\n{Lines.Pace(TimeAndMovementPatches.WalkSpeedTier)} {Lines.TimeRate(Mathf.RoundToInt(TimeAndMovementPatches.GetEffectiveTimeRate()))}";
+            if (session.GoalSent)
+            {
+                text += $"\n<color=#8C6F47><size=19>{Journal.Plain(session.FormatRunSummary())}</size></color>";
+            }
+            if (UpdateChecker.HasUpdate)
+            {
+                text += $"\n<color=#B48C46><size=19>Update available: v{UpdateChecker.LatestVersion} (current v{Plugin.PluginVersion})</size></color>";
+            }
             foreach (var note in Plugin.Delivery.LatestNotes(2))
             {
                 text += $"\n<color=#745C4F><size=20>{Journal.Plain(note)}</size></color>";
@@ -559,15 +569,85 @@ namespace TheLongingDecrypted.UI
             field.ActivateInputField();
         }
 
+        private bool _parsingUri;
+
+        private void OnHostFieldChanged(string raw)
+        {
+            if (_parsingUri || _host == null || !ArchipelagoSessionManager.TryParseArchipelagoUri(raw, out string parsedHost, out int? parsedPort, out string parsedSlot, out string parsedPassword))
+            {
+                return;
+            }
+            _parsingUri = true;
+            try
+            {
+                _host.text = parsedHost;
+                if (parsedPort.HasValue && _port != null)
+                {
+                    _port.text = parsedPort.Value.ToString();
+                }
+                if (!string.IsNullOrEmpty(parsedSlot) && _slot != null)
+                {
+                    _slot.text = parsedSlot;
+                }
+                if (!string.IsNullOrEmpty(parsedPassword) && _password != null)
+                {
+                    _password.text = parsedPassword;
+                }
+            }
+            finally
+            {
+                _parsingUri = false;
+            }
+        }
+
+        private void ExportSupportBundle()
+        {
+            try
+            {
+                string path = SupportBundle.Export();
+                _fieldProblem = $"Saved support bundle: {System.IO.Path.GetFileName(path)}";
+                Session.Journal.Add(JournalKind.Talk, true, $"Support bundle exported to {path}");
+                FrameHud.Say("Support bundle", System.IO.Path.GetFileName(path), "icons/ink_bundle.png", NoticeKind.Plain);
+            }
+            catch (Exception ex)
+            {
+                _fieldProblem = $"Support bundle failed: {ex.Message}";
+                Plugin.Log.LogWarning($"Support bundle export failed: {ex}");
+            }
+            Refresh();
+        }
+
         private void Connect()
         {
-            string host = _host.text.Trim(), portText = _port.text.Trim(), slot = _slot.text.Trim();
-            // Rooms are shared as "archipelago.gg:12345", so take that as well.
-            int colon = host.LastIndexOf(':');
-            if (colon > 0 && int.TryParse(host.Substring(colon + 1), out int pasted))
+            string host = _host.text.Trim(), portText = _port.text.Trim(), slot = _slot.text.Trim(), password = _password.text;
+            if (ArchipelagoSessionManager.TryParseArchipelagoUri(host, out string uriHost, out int? uriPort, out string uriSlot, out string uriPassword))
             {
-                portText = pasted.ToString();
-                host = host.Substring(0, colon);
+                host = uriHost;
+                if (uriPort.HasValue) portText = uriPort.Value.ToString();
+                if (!string.IsNullOrEmpty(uriSlot)) slot = uriSlot;
+                if (!string.IsNullOrEmpty(uriPassword)) password = uriPassword;
+                _parsingUri = true;
+                try
+                {
+                    _host.text = host;
+                    _port.text = portText;
+                    _slot.text = slot;
+                    _password.text = password;
+                }
+                finally
+                {
+                    _parsingUri = false;
+                }
+            }
+            else
+            {
+                // Rooms are shared as "archipelago.gg:12345", so take that as well.
+                int colon = host.LastIndexOf(':');
+                if (colon > 0 && int.TryParse(host.Substring(colon + 1), out int pasted))
+                {
+                    portText = pasted.ToString();
+                    host = host.Substring(0, colon);
+                }
             }
             if (host.Length == 0 || slot.Length == 0)
             {
@@ -583,8 +663,8 @@ namespace TheLongingDecrypted.UI
                 Plugin.DefaultHostConfig.Value = host;
                 Plugin.DefaultPortConfig.Value = port;
                 Plugin.DefaultSlotConfig.Value = slot;
-                Plugin.DefaultPasswordConfig.Value = _password.text;
-                Session.Connect(host, port, slot, _password.text);
+                Plugin.DefaultPasswordConfig.Value = password;
+                Session.Connect(host, port, slot, password);
             }
             Refresh();
         }
@@ -651,7 +731,18 @@ namespace TheLongingDecrypted.UI
             string line = _say.text.Trim();
             if (line.Length > 0)
             {
-                if (Session.Say(line))
+                if (string.Equals(line, "/support", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(line, "/bundle", StringComparison.OrdinalIgnoreCase))
+                {
+                    _say.text = string.Empty;
+                    ExportSupportBundle();
+                }
+                else if (string.Equals(line, "/stats", StringComparison.OrdinalIgnoreCase))
+                {
+                    _say.text = string.Empty;
+                    Session.Journal.Add(JournalKind.Talk, true, Session.FormatRunSummary());
+                }
+                else if (Session.Say(line))
                 {
                     _said.Remove(line);
                     _said.Add(line);

@@ -76,6 +76,10 @@ namespace TheLongingDecrypted.Archipelago
         private const string UnsentPrefKey = "AP_UNSENT_CHECKS";
         private const string BeenInLibraryPrefKey = "AP_BEEN_IN_LIBRARY";
         private const string BeenInMinesPrefKey = "AP_BEEN_IN_MINES";
+        internal const string RunStartUtcPrefKey = "AP_RUN_START_UTC";
+        internal const string DeathsSentPrefKey = "AP_DEATHS_SENT";
+        internal const string DeathLinksReceivedPrefKey = "AP_DEATHLINKS_RECEIVED";
+        internal const string TrapsReceivedPrefKey = "AP_TRAPS_RECEIVED";
         private const float ScoutPatience = 10f;
         private static readonly float[] RetryDelays = { 3f, 5f, 10f, 20f, 40f, 60f };
 
@@ -720,9 +724,99 @@ namespace TheLongingDecrypted.Archipelago
             FileBasedPrefs.SetInt(GoalSentPrefKey, 1);
             _saveWanted = true;
             SendGoalStatus();
+            string summary = FormatRunSummary();
             _delivery.Note(reason);
-            FrameHud.Say(Lines.GoalReachedName, Lines.GoalReached, "ink:icons_0035");
+            Journal.Add(JournalKind.Talk, true, $"{reason}\n{summary}");
+            Plugin.Log.LogInfo($"{reason} | {summary}");
+            FrameHud.Say(Lines.GoalReachedName, $"{Lines.GoalReached} ({CheckedCount}/{TotalLocations})", "ink:icons_0035");
             Version++;
+        }
+
+        public string FormatRunSummary()
+        {
+            int totalReceived = _received.Values.Sum();
+            int traps = FileBasedPrefs.GetInt(TrapsReceivedPrefKey, 0);
+            int dlSent = FileBasedPrefs.GetInt(DeathsSentPrefKey, 0);
+            int dlRecv = FileBasedPrefs.GetInt(DeathLinksReceivedPrefKey, 0);
+            string elapsed = string.Empty;
+            string startRaw = FileBasedPrefs.GetString(RunStartUtcPrefKey, string.Empty);
+            if (DateTime.TryParse(startRaw, null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime startedUtc))
+            {
+                TimeSpan span = DateTime.UtcNow - startedUtc;
+                if (span.TotalSeconds >= 0)
+                {
+                    elapsed = span.TotalHours >= 1
+                        ? $" | Real time: {(int)span.TotalHours}h {span.Minutes:D2}m"
+                        : $" | Real time: {span.Minutes}m {span.Seconds:D2}s";
+                }
+            }
+            long gameSeconds = Math.Max(0L, TMan.GetOverallTime());
+            long gameDays = gameSeconds / 86400L;
+            return $"Checks: {CheckedCount}/{TotalLocations} | Items: {totalReceived} (Crystals: {_delivery.ReceivedCrystals}, Books: {_delivery.ReceivedBooks}) | Cave days: {gameDays}{elapsed} | Traps: {traps} | DeathLinks: {dlSent} sent / {dlRecv} recv";
+        }
+
+        public static bool TryParseArchipelagoUri(string raw, out string host, out int? port, out string slot, out string password)
+        {
+            host = null;
+            port = null;
+            slot = null;
+            password = null;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string trimmed = raw.Trim();
+            if (!trimmed.StartsWith("archipelago://", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.StartsWith("wss://", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.StartsWith("ws://", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out Uri uri) || string.IsNullOrEmpty(uri.Host))
+            {
+                return false;
+            }
+            host = uri.Host;
+            if (!uri.IsDefaultPort && uri.Port > 0 && uri.Port <= 65535)
+            {
+                port = uri.Port;
+            }
+            else if (trimmed.StartsWith("archipelago://", StringComparison.OrdinalIgnoreCase))
+            {
+                port = 38281;
+            }
+            if (!string.IsNullOrEmpty(uri.UserInfo))
+            {
+                int sep = uri.UserInfo.IndexOf(':');
+                if (sep >= 0)
+                {
+                    string s = Uri.UnescapeDataString(uri.UserInfo.Substring(0, sep));
+                    string p = Uri.UnescapeDataString(uri.UserInfo.Substring(sep + 1));
+                    if (!string.IsNullOrEmpty(s)) slot = s;
+                    if (!string.IsNullOrEmpty(p)) password = p;
+                }
+                else
+                {
+                    string s = Uri.UnescapeDataString(uri.UserInfo);
+                    if (!string.IsNullOrEmpty(s)) slot = s;
+                }
+            }
+            if (!string.IsNullOrEmpty(uri.Query))
+            {
+                foreach (string pair in uri.Query.TrimStart('?').Split('&'))
+                {
+                    int eq = pair.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = Uri.UnescapeDataString(pair.Substring(0, eq));
+                    string v = Uri.UnescapeDataString(pair.Substring(eq + 1));
+                    if (string.Equals(k, "name", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(v))
+                    {
+                        slot = v;
+                    }
+                    else if (string.Equals(k, "password", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(v))
+                    {
+                        password = v;
+                    }
+                }
+            }
+            return true;
         }
 
         private void SendGoalStatus()
@@ -737,6 +831,8 @@ namespace TheLongingDecrypted.Archipelago
         {
             if (IsConnected && _deathLinkService != null)
             {
+                FileBasedPrefs.SetInt(DeathsSentPrefKey, FileBasedPrefs.GetInt(DeathsSentPrefKey, 0) + 1);
+                _saveWanted = true;
                 _deathLinkService.SendDeathLink(new DeathLink(ConnectedSlot, cause));
             }
         }
@@ -751,6 +847,11 @@ namespace TheLongingDecrypted.Archipelago
             }
 
             SaveIsolationPatches.EnsureSlotSaveExists();
+            if (string.IsNullOrEmpty(FileBasedPrefs.GetString(RunStartUtcPrefKey, string.Empty)))
+            {
+                FileBasedPrefs.SetString(RunStartUtcPrefKey, DateTime.UtcNow.ToString("o"));
+                _saveWanted = true;
+            }
             ApplyInitialCountdownIfReady();
             DrainReceivedItems(replaySilent: true);
             _initialSyncPending = false;
@@ -855,6 +956,8 @@ namespace TheLongingDecrypted.Archipelago
 
             var dl = _pendingDeathLink;
             _pendingDeathLink = null;
+            FileBasedPrefs.SetInt(DeathLinksReceivedPrefKey, FileBasedPrefs.GetInt(DeathLinksReceivedPrefKey, 0) + 1);
+            _saveWanted = true;
             var cause = string.IsNullOrEmpty(dl.Cause) ? $"{dl.Source} succumbed" : dl.Cause;
             _delivery.Note($"DeathLink from {dl.Source}: {cause}");
             string body = string.IsNullOrEmpty(dl.Cause) ? Lines.DeathLink : $"{dl.Cause}. {Lines.DeathLink}";

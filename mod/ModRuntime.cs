@@ -14,6 +14,7 @@ namespace TheLongingDecrypted
         private void Update()
         {
             Plugin.Session?.PumpMainThread();
+            TheLongingDecrypted.Archipelago.UpdateChecker.PollNotice();
             PeddlerStall.Tick();
             ShadeSpeech.Tick();
             if (GameManagerScript.IsGameRunning() && !FileBasedPrefs.BlockNewSaves)

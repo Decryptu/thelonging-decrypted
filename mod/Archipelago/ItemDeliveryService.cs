@@ -93,6 +93,8 @@ namespace TheLongingDecrypted.Archipelago
                 case "trap":
                     if (!replaySilent)
                     {
+                        FileBasedPrefs.SetInt(ArchipelagoSessionManager.TrapsReceivedPrefKey,
+                            FileBasedPrefs.GetInt(ArchipelagoSessionManager.TrapsReceivedPrefKey, 0) + 1);
                         TriggerTrap(entry, fromMyself ? null : senderName);
                     }
                     break;
